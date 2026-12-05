@@ -17,7 +17,7 @@ function validate(f) {
   if (!/^[a-z0-9-]{3,80}$/.test(f.slug)) e.slug = 'Slug: huruf kecil, angka, tanda hubung (3–80).';
   if (!CATEGORIES.includes(f.category)) e.category = 'Kategori tidak valid.';
   if (!/^\d+$/.test(String(f.price))) e.price = 'Harga harus bilangan bulat, tidak negatif.';
-  if (f.secoin_price && (!/^\d+$/.test(String(f.secoin_price)) || Number(f.secoin_price) < 1)) e.secoin_price = 'SeCoin price must be a positive integer.';
+  if (f.secoin_price && (!/^\d+$/.test(String(f.secoin_price)) || (Number(f.secoin_price) < 1 || Number(f.secoin_price) > 100000))) e.secoin_price = 'SeCoin price must be a positive integer.';
   if (f.description.length > 2000) e.description = 'Maksimal 2000 karakter.';
   if (f.preview_text.length > 4000) e.preview_text = 'Maksimal 4000 karakter.';
   const r = Number(f.rating);
@@ -47,7 +47,7 @@ export default function Admin() {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('products')
-      .select('id,slug,name,category,price,rating,image_url,release_number,ai_models')
+      .select('id,slug,name,category,price,rating,image_url,release_number,ai_models' + (SECOIN_ENABLED ? ',secoin_price' : ''))
       .order('release_number', { ascending: false });
     if (error) setLoadError('Gagal memuat produk: ' + error.message);
     else setProducts(data || []);
@@ -110,6 +110,20 @@ export default function Admin() {
     load();
   };
 
+  const onSetSeCoinPrice = async (product) => {
+    const input = window.prompt('SeCoin price (1–100000), or leave empty to disable:', product.secoin_price ?? '');
+    if (input === null) return;
+    const trimmed = input.trim();
+    const price = trimmed === '' ? null : Number(trimmed);
+    if (trimmed !== '' && (!/^\d+$/.test(trimmed) || !Number.isInteger(price) || price < 1 || price > 100000)) return notify('Invalid SeCoin price.');
+    const reason = window.prompt('Reason for changing this price (at least 5 characters):');
+    if (!reason || reason.trim().length < 5 || reason.length > 500) return notify('A reason is required.');
+    const { error } = await supabase.rpc('secoin_admin_set_price', { p_product: product.id, p_price: price, p_reason: reason });
+    if (error) return notify('Could not update SeCoin price: ' + error.message);
+    notify('SeCoin price updated.');
+    await load();
+  };
+
   const onDelete = async (id) => {
     const target = products.find((p) => p.id === id);
     const { error } = await supabase.from('products').delete().eq('id', id);
@@ -143,9 +157,9 @@ export default function Admin() {
                 <td data-label="Nama"><strong>{p.name}</strong></td>
                 <td data-label="Kategori">{p.category}</td>
                 <td data-label="Model AI">{(p.ai_models || []).join(', ') || '—'}</td>
-                <td data-label="Harga">{rupiah(p.price)}</td>
+                <td data-label="Harga">{rupiah(p.price)}{SECOIN_ENABLED && <><br /><span>{p.secoin_price == null ? "SeCoin disabled" : `${p.secoin_price} SC`}</span></>}</td>
                 <td data-label="Rating">{Number(p.rating).toFixed(1)}</td>
-                <td data-label="Aksi"><button type="button" className="btn-ghost" style={{ padding: '6px 12px' }} onClick={() => setConfirmId(p.id)}>Hapus</button></td>
+                <td data-label="Aksi">{SECOIN_ENABLED && <button type="button" className="btn-ghost" onClick={() => onSetSeCoinPrice(p)}>Set SeCoin price</button>}<button type="button" className="btn-ghost" style={{ padding: '6px 12px' }} onClick={() => setConfirmId(p.id)}>Hapus</button></td>
               </tr>
             ))}
             {products.length === 0 && !loadError && (

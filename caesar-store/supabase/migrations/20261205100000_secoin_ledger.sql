@@ -122,3 +122,23 @@ create function public.secoin_admin_transactions() returns setof public.secoin_t
 $$;
 revoke all on function public.secoin_admin_transactions() from public, anon;
 grant execute on function public.secoin_admin_transactions() to authenticated;
+
+-- Price changes and their audit record are committed together.
+create function public.secoin_admin_set_price(p_product uuid, p_price integer, p_reason text)
+returns void language plpgsql security definer set search_path = pg_catalog, public as $$
+declare old_price integer;
+begin
+  if auth.uid() is null or not public.is_admin() then raise exception 'forbidden'; end if;
+  if p_product is null or (p_price is not null and (p_price < 1 or p_price > 100000))
+     or length(trim(coalesce(p_reason, ''))) < 5 or length(p_reason) > 500 then
+    raise exception 'invalid price or reason';
+  end if;
+  select secoin_price into old_price from public.products where id = p_product for update;
+  if not found then raise exception 'product not found'; end if;
+  update public.products set secoin_price = p_price where id = p_product;
+  insert into public.admin_activity_log(actor_id, action, entity, entity_id, detail)
+  values(auth.uid(), 'secoin.price', 'product', p_product::text,
+         jsonb_build_object('old_price', old_price, 'new_price', p_price, 'reason', trim(p_reason)));
+end $$;
+revoke all on function public.secoin_admin_set_price(uuid, integer, text) from public, anon;
+grant execute on function public.secoin_admin_set_price(uuid, integer, text) to authenticated;

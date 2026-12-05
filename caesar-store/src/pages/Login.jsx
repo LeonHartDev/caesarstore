@@ -7,7 +7,7 @@ export default function Login() {
   const { user, isAdmin, signIn, resendSignup, ready } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const destination = typeof location.state?.from === 'string' && (/^\/(account|akun)(?:[/?]|$)/.test(location.state.from)) ? location.state.from : '/katalog';
+  const destination = typeof location.state?.from === 'string' && (/^\/(account|akun|produk)(?:[/?]|$)/.test(location.state.from)) ? location.state.from : '/katalog';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
