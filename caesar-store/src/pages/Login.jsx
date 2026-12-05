@@ -1,18 +1,20 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { normalizeEmail, validateEmail } from '../lib/authRules.js';
 
 export default function Login() {
   const { user, isAdmin, signIn, resendSignup, ready } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = typeof location.state?.from === 'string' && location.state.from.startsWith('/account') ? location.state.from : '/katalog';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (ready && user) return <Navigate to={isAdmin ? '/admin' : '/katalog'} replace />;
+  if (ready && user) return <Navigate to={location.state?.from ? destination : isAdmin ? '/admin' : '/katalog'} replace />;
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -32,7 +34,7 @@ export default function Login() {
       }
       return setError('Email atau password salah.');
     }
-    navigate('/katalog', { replace: true });
+    navigate(destination, { replace: true });
   };
 
   const resend = async () => {

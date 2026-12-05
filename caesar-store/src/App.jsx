@@ -44,6 +44,7 @@ export default function App() {
             <Route path="/account" element={<CustomerAccount />} />
             <Route path="/akun" element={<AccountPage />} />
             <Route path="/tentang" element={<Static kind="tentang" />} />
+            <Route path="/privacy" element={<Static kind="privacy" />} />
             <Route path="/kontak" element={<Static kind="kontak" />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

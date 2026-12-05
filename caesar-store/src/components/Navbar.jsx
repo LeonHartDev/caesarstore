@@ -18,8 +18,6 @@ const LINKS = [
 const isTextField = (el) =>
   el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
-const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
-
 const Icon = ({ d }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {d}
@@ -40,7 +38,6 @@ export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [typing, setTyping] = useState(false);
   const desktopSearch = useRef(null);
-  const sheetSearch = useRef(null);
   const sheetClose = useRef(null);
 
   // Tutup menu saat rute atau query berubah
@@ -88,12 +85,7 @@ export default function Navbar() {
       if (!isSlash && !isCtrlK) return;
       if (isSlash && isTextField(e.target)) return;
       e.preventDefault();
-      if (isDesktop()) {
-        desktopSearch.current?.focus();
-      } else {
-        setOpen(true);
-        setTimeout(() => sheetSearch.current?.focus(), 80);
-      }
+      desktopSearch.current?.focus();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -145,7 +137,7 @@ export default function Navbar() {
           ))}
         </nav>
         <span className="spacer" />
-        <form onSubmit={onSearch} role="search" className="nav-desktop search-form">
+        <form onSubmit={onSearch} role="search" className="header-search search-form">
           <label className="meta" htmlFor="q-desktop" style={{ position: 'absolute', left: -9999 }}>Cari produk</label>
           <input
             id="q-desktop"
@@ -153,7 +145,7 @@ export default function Navbar() {
             name="q"
             type="search"
             className="field search-input"
-            placeholder="Cari produk ( / )"
+            placeholder="Search products"
             autoComplete="off"
             enterKeyHint="search"
           />
@@ -180,22 +172,6 @@ export default function Navbar() {
               <Icon d={<path d="M6 6l12 12M18 6L6 18" />} />
             </button>
           </div>
-          <form onSubmit={onSearch} role="search" className="menu-search">
-            <label htmlFor="q-sheet" className="field-label">Cari produk</label>
-            <div className="menu-search-row">
-              <input
-                id="q-sheet"
-                ref={sheetSearch}
-                name="q"
-                type="search"
-                className="field"
-                placeholder="Contoh: ChatGPT, Coding"
-                autoComplete="off"
-                enterKeyHint="search"
-              />
-              <button type="submit" className="btn-solid">Cari</button>
-            </div>
-          </form>
           <nav aria-label="Menu utama" className="menu-links">
             {LINKS.map((l) => (
               <NavLink key={l.to} to={l.to} end={l.to === '/'} className="menu-link">
@@ -230,13 +206,9 @@ export default function Navbar() {
           <Icon d={<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>} />
           <span>Katalog</span>
         </NavLink>
-        <button type="button" className="tab-link" onClick={() => setOpen(true)}>
-          <Icon d={<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>} />
-          <span>Cari</span>
-        </button>
-        <NavLink to="/login" className="tab-link">
+        <NavLink to="/account" className="tab-link">
           <Icon d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
-          <span>Akun</span>
+          <span>Account</span>
         </NavLink>
       </nav>
     </>

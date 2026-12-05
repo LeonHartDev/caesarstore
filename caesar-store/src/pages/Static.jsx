@@ -10,6 +10,15 @@ const CONTENT = {
       'Ada pertanyaan tentang produk atau pesanan? Hubungi kami melalui WhatsApp; kami siap membantu.',
     ],
   },
+  privacy: {
+    title: 'Privacy Policy',
+    body: [
+      'Caêsâr uses your account email and profile information to provide account access and support. You can update your profile in the account editor.',
+      'Purchase records are used to manage orders and provide support. We use Supabase for account and database services and Vercel to host this website.',
+      'If you contact us on WhatsApp, information you send is handled through WhatsApp. Please do not send passwords or other sensitive credentials in chat.',
+      'To ask about your data or request help with your account, contact us through the Contact page. Order records may need to be retained for bookkeeping.',
+    ],
+  },
   kontak: {
     title: 'Kontak',
     body: ['Pertanyaan produk, pembayaran, dan unduhan bisa dikirim lewat WhatsApp.'],
