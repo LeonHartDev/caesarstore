@@ -2,9 +2,16 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase.js';
 import { rupiah, waLink, orderMessage } from '../config/contact.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { SECOIN_ENABLED, SECOIN_CHECKOUT_ENABLED, SECOIN_RUPIAH, topupForShortfall } from '../config/secoin.js';
 
 export default function ProductDetail() {
   const { slug } = useParams();
+  const { user } = useAuth();
+  const [balance, setBalance] = useState(null);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [order, setOrder] = useState(null);
   const [product, setProduct] = useState(null);
   const [state, setState] = useState('loading');
 
@@ -13,7 +20,7 @@ export default function ProductDetail() {
     setState('loading');
     supabase
       .from('products')
-      .select('id,slug,name,category,price,description,preview_text,rating,image_url,release_number,ai_models')
+      .select('id,slug,name,category,price,description,preview_text,rating,image_url,release_number,ai_models' + (SECOIN_ENABLED ? ',secoin_price' : ''))
       .eq('slug', slug)
       .eq('is_active', true)
       .maybeSingle()
@@ -26,6 +33,26 @@ export default function ProductDetail() {
       });
     return () => { alive = false; };
   }, [slug]);
+
+  useEffect(() => {
+    let alive = true;
+    setBalance(null); setOrder(null); setCheckoutError('');
+    if (SECOIN_ENABLED && user) supabase.rpc('secoin_balance').then(({ data, error }) => { if (alive && !error) setBalance(Number(data)); });
+    return () => { alive = false; };
+  }, [user?.id, slug]);
+
+  async function checkout() {
+    if (!SECOIN_ENABLED || !SECOIN_CHECKOUT_ENABLED || checkoutBusy) return;
+    setCheckoutBusy(true); setCheckoutError('');
+    try {
+      const { data, error } = await supabase.rpc('secoin_checkout', { p_product: product.id, p_request: crypto.randomUUID() });
+      if (error) { setCheckoutError('Checkout failed. Refresh your balance and try again.'); return; }
+      setOrder(data);
+      const result = await supabase.rpc('secoin_balance');
+      if (!result.error) setBalance(Number(result.data));
+    } catch { setCheckoutError('Connection failed. Please check your purchases before trying again.'); }
+    finally { setCheckoutBusy(false); }
+  }
 
   if (state === 'loading') return <section className="section container muted">Memuat produk…</section>;
   if (state === 'error') return <section className="section container error">Produk belum bisa dimuat.</section>;
@@ -51,6 +78,11 @@ export default function ProductDetail() {
           </div>
         )}
         {product.description && <p style={{ maxWidth: '64ch', margin: 0 }}>{product.description}</p>}
+        {SECOIN_ENABLED && product.secoin_price && <div className="account-form">
+          <p><strong>{product.secoin_price} SeCoin</strong> · {rupiah(product.secoin_price * SECOIN_RUPIAH)} equivalent</p>
+          {!SECOIN_CHECKOUT_ENABLED ? <p>SeCoin checkout is not available yet.</p> : !user ? <Link to="/login" state={{ from: `/produk/${slug}` }}>Sign in to pay with SeCoin</Link> : order ? <p>Purchase completed. <Link to="/account?tab=purchases">View purchases</Link></p> : balance === null ? <p>Balance unavailable. Please try again later.</p> : balance < product.secoin_price ? <p>Balance: {balance} SC. <Link to={`/account?tab=secoin&amount=${topupForShortfall(product.secoin_price, balance)}`}>Top up the shortfall</Link></p> : <button type="button" className="btn-ghost" disabled={checkoutBusy} onClick={checkout}>{checkoutBusy ? 'Processing…' : 'Pay with SeCoin'}</button>}
+          {checkoutError && <p role="alert">{checkoutError}</p>}
+        </div>}
         <div className="buy-cta">
           <a
             className="btn-solid"

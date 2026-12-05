@@ -8,4 +8,6 @@ if (!url || !anonKey) {
 }
 
 // Hanya anon key di frontend. Service role key tidak pernah ada di sini.
-export const supabase = createClient(url || 'https://example.invalid', anonKey || 'missing-key');
+export const supabase = createClient(url || 'https://example.invalid', anonKey || 'missing-key', {
+  auth: { persistSession: true, autoRefreshToken: true },
+});

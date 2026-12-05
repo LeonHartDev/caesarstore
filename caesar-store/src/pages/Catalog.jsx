@@ -67,10 +67,9 @@ export default function Catalog() {
 
   return (
     <section className="section container">
-      <p className="meta">Katalog</p>
-      <h1 className="display" style={{ fontSize: 'clamp(48px, 8vw, 100px)', marginBottom: 32 }}>Katalog</h1>
+      <div className="catalog-heading"><div><p className="meta">KOLEKSI DIGITAL</p><h1 className="display">Katalog</h1><p className="muted">Temukan prompt yang cocok untuk kebutuhanmu.</p></div>{!loading && !error && <span className="catalog-count">{filtered.length} produk</span>}</div>
       <div className="layout-catalog">
-        <aside style={{ display: 'grid', gap: 32, alignContent: 'start' }}>
+        <aside className="catalog-filters glass">
           <div aria-label="Kategori">
             <p className="meta" style={{ margin: '0 0 8px' }}>Kategori</p>
             <div className="cat-list">
@@ -121,8 +120,8 @@ export default function Catalog() {
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 140, damping: 20 }}
-                  whileHover={{ scale: 1.02, rotate: 0 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                  whileHover={{ y: -3 }}
                   style={{ '--rot': i % 2 ? '1.5deg' : '-1.2deg' }}
                 >
                   <Link to={`/produk/${p.slug}`} className="sticker glass-card" style={{ transform: 'none' }}>

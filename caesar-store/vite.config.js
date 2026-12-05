@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 // Pisahkan library besar agar chunk awal tetap di bawah 500 kB
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { host: '0.0.0.0', port: 5173 },
+  server: { host: '0.0.0.0', port: 5173, allowedHosts: true },
   build: {
     rolldownOptions: {
       output: {

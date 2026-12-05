@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Sparkle from './Sparkle.jsx';
 import { waLink, STORE_NAME } from '../config/contact.js';
 
 export default function Footer() {
@@ -7,7 +6,7 @@ export default function Footer() {
     <footer className="footer">
       <div className="container footer-grid">
         <div>
-          <Sparkle />
+          <div className="footer-rule" aria-hidden="true" />
           <p className="display" style={{ fontSize: 28, margin: '8px 0 0' }}>Caêsâr</p>
           <p className="muted" style={{ maxWidth: '36ch' }}>Paket prompt AI digital. Format PDF dan teks siap salin.</p>
         </div>

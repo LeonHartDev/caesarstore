@@ -15,7 +15,7 @@ function Field({ label, error, children, id, hint }) {
     <motion.div
       key={error || 'ok'}
       animate={error && !reduce ? SHAKE : undefined}
-      transition={{ duration: 0.35 }}
+      transition={{ duration: 0.25 }}
       className="grid gap-1.5"
     >
       <label htmlFor={id} className="text-sm font-bold">{label}</label>
@@ -171,7 +171,7 @@ export default function Signup() {
         <div className="grid gap-3">
           <label className="flex min-h-11 items-start gap-3 text-sm">
             <input type="checkbox" className="mt-1 size-5 shrink-0" checked={form.agree} onChange={set('agree')} />
-            <span>Saya setuju dengan <Link to="/tentang" className="underline">Syarat</Link> dan <Link to="/tentang" className="underline">Kebijakan Privasi</Link>.</span>
+            <span>Saya setuju dengan <Link to="/tentang" className="underline">Syarat</Link> dan <Link to="/privacy" className="underline">Kebijakan Privasi</Link>.</span>
           </label>
           {errors.agree && <p role="alert" className="text-sm text-[var(--accent)]">{errors.agree}</p>}
           <label className="flex min-h-11 items-start gap-3 text-sm text-[var(--muted)]">
