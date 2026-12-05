@@ -4,6 +4,7 @@ import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import GlassPanel from './GlassPanel.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { supabase } from '../lib/supabase.js';
 
 const LINKS = [
   { to: '/', label: 'Beranda' },
@@ -26,6 +27,13 @@ const Icon = ({ d }) => (
 
 export default function Navbar() {
   const { user, isAdmin, signOut } = useAuth();
+  const [avatar, setAvatar] = useState(null);
+  useEffect(() => {
+    let live = true;
+    if (!user) { setAvatar(null); return undefined; }
+    supabase.from("profiles").select("avatar_url").eq("id", user.id).maybeSingle().then(({ data }) => { if (live) setAvatar(data?.avatar_url || null); });
+    return () => { live = false; };
+  }, [user]);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);
@@ -105,7 +113,10 @@ export default function Navbar() {
   const authButtons = user ? (
     <>
       {isAdmin && <Link to="/admin" className="btn-ghost btn-compact">Admin</Link>}
-      <button type="button" className="btn-ghost btn-compact" onClick={onSignOut}>Keluar</button>
+      <details className="account-menu">
+        <summary className="btn-ghost btn-compact">{avatar ? <img src={avatar} className="account-avatar-small" alt="" /> : '◉'} Akun</summary>
+        <div className="account-menu-list"><Link to="/akun">Akun saya</Link><Link to="/akun?tab=pesanan">Pesanan saya</Link><button type="button" onClick={onSignOut}>Keluar</button></div>
+      </details>
     </>
   ) : (
     <>
@@ -195,6 +206,7 @@ export default function Navbar() {
             {user ? (
               <>
                 {isAdmin && <Link to="/admin" className="btn-ghost">Admin</Link>}
+                <Link to="/akun" className="btn-ghost">Akun saya</Link><Link to="/akun?tab=pesanan" className="btn-ghost">Pesanan saya</Link>
                 <button type="button" className="btn-ghost" onClick={onSignOut}>Keluar</button>
               </>
             ) : (

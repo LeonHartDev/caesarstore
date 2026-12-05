@@ -2,14 +2,13 @@ import { Link } from 'react-router-dom';
 import Sparkle from '../components/Sparkle.jsx';
 import { waLink } from '../config/contact.js';
 
-// Teks placeholder. Ganti dengan teks final sebelum rilis.
 const CONTENT = {
   tentang: {
     title: 'Tentang',
     body: [
-      '[PLACEHOLDER] Caêsâr menjual paket prompt AI digital untuk copywriting, desain, coding, riset, dan produktivitas.',
-      '[PLACEHOLDER] Setiap paket dikirim dalam format PDF dan teks siap salin, lengkap dengan contoh input dan output.',
-      '[PLACEHOLDER] Ganti paragraf ini dengan cerita dan batasan yang jujur tentang produk.',
+      'Caêsâr adalah toko produk digital untuk membantu kamu bekerja dan berkarya dengan bantuan AI. Jelajahi katalog untuk menemukan produk yang sesuai dengan kebutuhanmu.',
+      'Baca deskripsi setiap produk untuk mengetahui isi, format, dan cara penggunaannya sebelum membeli. Hasil penggunaan AI dapat berbeda dan tetap perlu diperiksa oleh pengguna.',
+      'Ada pertanyaan tentang produk atau pesanan? Hubungi kami melalui WhatsApp; kami siap membantu.',
     ],
   },
   kontak: {
