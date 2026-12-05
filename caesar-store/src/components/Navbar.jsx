@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import GlassPanel from './GlassPanel.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import MusicPlayer from './MusicPlayer.jsx';
 import AccountAccess from './AccountAccess.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
@@ -150,6 +151,7 @@ export default function Navbar() {
             enterKeyHint="search"
           />
         </form>
+        <MusicPlayer />
         <ThemeToggle />
         <AccountAccess />
         <button

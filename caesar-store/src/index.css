@@ -392,3 +392,6 @@ body { background: var(--liquid-mesh); background-attachment: fixed; }
   .header-search .search-input { width: 100%; }
 }
 @media (max-width: 767px) { .tabbar { grid-template-columns: repeat(3, 1fr); } }
+
+.music-control { position: relative; flex: none; }
+.music-error { position: absolute; top: calc(100% + 8px); right: 0; z-index: 2; width: 180px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font-size: 12px; }
