@@ -121,7 +121,7 @@ export default function Catalog() {
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 140, damping: 20 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
                   whileHover={{ scale: 1.02, rotate: 0 }}
                   style={{ '--rot': i % 2 ? '1.5deg' : '-1.2deg' }}
                 >

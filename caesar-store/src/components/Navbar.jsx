@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import GlassPanel from './GlassPanel.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import AccountAccess from './AccountAccess.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 
@@ -158,7 +159,7 @@ export default function Navbar() {
           />
         </form>
         <ThemeToggle />
-        <div className="nav-desktop auth-group">{authButtons}</div>
+        <AccountAccess />
         <button
           type="button"
           className="icon-btn menu-toggle"

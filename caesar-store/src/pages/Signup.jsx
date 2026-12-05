@@ -15,7 +15,7 @@ function Field({ label, error, children, id, hint }) {
     <motion.div
       key={error || 'ok'}
       animate={error && !reduce ? SHAKE : undefined}
-      transition={{ duration: 0.35 }}
+      transition={{ duration: 0.25 }}
       className="grid gap-1.5"
     >
       <label htmlFor={id} className="text-sm font-bold">{label}</label>

@@ -278,3 +278,100 @@ main p a:not(.btn-solid):not(.btn-ghost), main li a:not(.btn-solid):not(.btn-gho
 .account-menu-list { position:absolute; right:0; top:100%; min-width:180px; display:grid; gap:.5rem; padding:1rem; border:1px solid var(--line); border-radius:1rem; background:var(--card); z-index:20; }
 .account-menu-list button { border:0; padding:0; text-align:left; background:transparent; color:var(--fg); font:inherit; cursor:pointer; }
 @media(max-width:767px) { .account-layout { grid-template-columns:1fr; } .account-tabs { display:grid; grid-template-columns:1fr 1fr; } .account-tabs button { text-align:left; } }
+
+/* Liquid material: two surface levels (navigation and primary content), with
+   dark/light scrims to keep body text readable over unpredictable imagery. */
+:root {
+  --liquid-radius: 20px;
+  --liquid-displacement: 30;
+  --liquid-filter-blur: 0.6;
+  --liquid-backdrop-blur: 20px;
+  --liquid-saturation: 160%;
+  --liquid-border: rgba(255,255,255,.2);
+  --liquid-inset: rgba(255,255,255,.3);
+  --liquid-surface: rgba(250,249,246,.88);
+  --liquid-edge: rgba(255,255,255,.65);
+  --liquid-shadow: 0 1px 2px rgba(31,29,26,.07), 0 12px 26px rgba(31,29,26,.10), 0 32px 60px rgba(31,29,26,.06);
+  --liquid-mesh: radial-gradient(ellipse at 15% 13%, rgba(179,174,165,.34), transparent 36%), radial-gradient(ellipse at 86% 48%, rgba(191,183,170,.30), transparent 39%), linear-gradient(135deg,#f3f1ec 0%,#e5e2dc 52%,#f4f1eb 100%);
+  --liquid-button: #1a1918;
+  --liquid-button-text: #fff;
+}
+[data-theme='dark'] {
+  --liquid-surface: rgba(20,20,20,.88);
+  --liquid-edge: rgba(255,255,255,.36);
+  --liquid-shadow: 0 1px 2px rgba(0,0,0,.24), 0 12px 28px rgba(0,0,0,.3), 0 32px 60px rgba(0,0,0,.24);
+  --liquid-mesh: radial-gradient(ellipse at 15% 13%, rgba(95,90,83,.36), transparent 37%), radial-gradient(ellipse at 87% 47%, rgba(76,72,66,.3), transparent 38%), linear-gradient(135deg,#111111 0%,#232220 53%,#111111 100%);
+  --liquid-button: #f4f1ea;
+  --liquid-button-text: #111;
+}
+body { background: var(--liquid-mesh); background-attachment: fixed; }
+.liquid-filter-defs { position: absolute; pointer-events: none; }
+.glass {
+  position: relative;
+  isolation: isolate;
+  background: var(--liquid-surface);
+  border: 1px solid var(--liquid-border);
+  border-radius: var(--liquid-radius);
+  box-shadow: inset 0 1px 0 var(--liquid-inset), inset -1px -2px 3px rgba(0,0,0,.10), var(--liquid-shadow);
+  -webkit-backdrop-filter: blur(var(--liquid-backdrop-blur)) saturate(var(--liquid-saturation));
+  backdrop-filter: blur(var(--liquid-backdrop-blur)) saturate(var(--liquid-saturation));
+}
+.glass::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 1;
+  background: linear-gradient(135deg, var(--liquid-edge), transparent 24%) border-box;
+  padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: none;
+}
+.glass:hover::before { opacity: 1; }
+@supports (backdrop-filter: url('#liquid-glass')) {
+  .liquid-refraction .glass {
+    -webkit-backdrop-filter: url('#liquid-glass') saturate(var(--liquid-saturation));
+    backdrop-filter: url('#liquid-glass') saturate(var(--liquid-saturation));
+  }
+}
+.navbar { position: sticky; overflow: visible; }
+.home-card { overflow: hidden; }
+.home-card > div:first-child img { opacity: .88; }
+.sticker { transform: none; border-radius: var(--liquid-radius); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 20px rgba(0,0,0,.08); }
+.btn-solid {
+  position: relative;
+  color: var(--liquid-button-text);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--liquid-button) 86%, white), var(--liquid-button) 52%);
+  border: 1px solid var(--liquid-border);
+  box-shadow: inset 0 1px 0 var(--liquid-inset), inset -1px -2px 3px rgba(0,0,0,.18), 0 3px 8px rgba(0,0,0,.12), 0 10px 18px rgba(0,0,0,.08);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.nav-link::after { transition-duration: .2s; }
+.section-rule, .footer-rule { width: 44px; height: 2px; background: var(--accent); }
+.section-rule { margin: 24px 0; }
+.marquee-divider { color: var(--accent); -webkit-text-stroke: 0; padding-left: .35em; }
+@media (hover: none) { .glass::before { display: block; } }
+@media (max-width: 767px) {
+  :root { --liquid-displacement: 22; --liquid-backdrop-blur: 12px; }
+  body { background-attachment: scroll; }
+  .glass { -webkit-backdrop-filter: blur(var(--liquid-backdrop-blur)) saturate(var(--liquid-saturation)); backdrop-filter: blur(var(--liquid-backdrop-blur)) saturate(var(--liquid-saturation)); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--card); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body { background: var(--bg); }
+  .glass, .liquid-refraction .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass::before { display: none; }
+  .btn-solid { background: var(--liquid-button); }
+}
+.account-access { display: flex; gap: 6px; align-items: center; flex: none; }
+.account-link, .secoin-pill { display: inline-flex; min-height: 40px; align-items: center; gap: 5px; padding: 7px 11px; color: var(--fg); border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-weight: 700; font-size: 13px; white-space: nowrap; background: var(--liquid-surface, var(--card)); }
+.secoin-pill { box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 3px 10px rgba(0,0,0,.08); }
+.secoin-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.secoin-action { background: var(--accent); color: #fff; }
+@media (max-width: 767px) { .navbar { gap: 6px; } .navbar .brand span { display: none; } .navbar .brand { padding: 0; } .account-link, .secoin-pill { padding: 6px 8px; font-size: 12px; } }

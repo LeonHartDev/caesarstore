@@ -15,6 +15,7 @@ const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
 const AdminAccess = lazy(() => import('./pages/AdminAccess.jsx'));
+const CustomerAccount = lazy(() => import('./pages/CustomerAccount.jsx'));
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx'));
 const Static = lazy(() => import('./pages/Static.jsx'));
 const NotFound = lazy(() => import('./pages/NotFound.jsx'));
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/admin/akses" element={<AdminAccess />} />
+            <Route path="/account" element={<CustomerAccount />} />
             <Route path="/akun" element={<AccountPage />} />
             <Route path="/tentang" element={<Static kind="tentang" />} />
             <Route path="/kontak" element={<Static kind="kontak" />} />

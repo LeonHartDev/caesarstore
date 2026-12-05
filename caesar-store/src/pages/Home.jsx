@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import Sparkle from '../components/Sparkle.jsx';
 
 // Foto pertama yang dipakai di beranda
 const PHOTO = 'https://files.catbox.moe/w0rdfp.jpg';
@@ -15,19 +14,15 @@ export default function Home() {
         <motion.article
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(0, 1fr)',
             maxWidth: 960,
             margin: '0 auto',
-            background: 'var(--card)',
-            border: '1px solid var(--line)',
-            borderRadius: 6,
-            boxShadow: '0 10px 24px rgba(0,0,0,0.12)',
             overflow: 'hidden',
           }}
-          className="home-card"
+          className="glass home-card"
         >
           <div style={{ position: 'relative', aspectRatio: '16 / 7', overflow: 'hidden', borderBottom: '1px solid var(--line)' }}>
             <img
@@ -55,7 +50,7 @@ export default function Home() {
         <div className="marquee-track">
           {row.map((c, i) => (
             <span key={i} className="marquee-item">
-              {c} <Sparkle style={{ width: 28, height: 28, verticalAlign: 'middle' }} />
+              {c} <span className="marquee-divider">/</span>
             </span>
           ))}
         </div>

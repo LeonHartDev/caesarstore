@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import Sparkle from '../components/Sparkle.jsx';
 import { waLink } from '../config/contact.js';
 
 const CONTENT = {
@@ -23,7 +22,7 @@ export default function Static({ kind }) {
     <section className="section container">
       <p className="meta">Caêsâr</p>
       <h1 className="display" style={{ fontSize: 'clamp(48px, 8vw, 110px)' }}>{c.title}</h1>
-      <Sparkle style={{ width: 22, height: 22, margin: '20px 0' }} />
+      <div className="section-rule" aria-hidden="true" />
       <div style={{ display: 'grid', gap: 14, maxWidth: '62ch' }}>
         {c.body.map((p, i) => <p key={i} style={{ margin: 0 }}>{p}</p>)}
       </div>
