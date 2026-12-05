@@ -1,7 +1,7 @@
 -- SeCoin is a ledger, never a client-editable balance. Apply only after review.
 alter table public.products add column if not exists secoin_price integer check (secoin_price is null or secoin_price > 0);
-create table public.secoin_wallet_locks (user_id uuid primary key references auth.users(id) on delete cascade);
-create table public.secoin_transactions (
+create table if not exists public.secoin_wallet_locks (user_id uuid primary key references auth.users(id) on delete cascade);
+create table if not exists public.secoin_transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete restrict,
   type text not null check (type in ('top_up','purchase','refund','adjustment')),
@@ -12,39 +12,43 @@ create table public.secoin_transactions (
   created_at timestamptz not null default now(),
   check ((type = 'purchase' and amount < 0 and status = 'completed') or (type in ('top_up','refund') and amount > 0) or (type = 'adjustment' and status = 'completed'))
 );
-create index secoin_transactions_user_created on public.secoin_transactions(user_id, created_at desc);
-create table public.secoin_purchases (
+create index if not exists secoin_transactions_user_created on public.secoin_transactions(user_id, created_at desc);
+create table if not exists public.secoin_purchases (
   user_id uuid not null references auth.users(id) on delete restrict,
   product_id uuid not null references public.products(id) on delete restrict,
   order_id uuid not null references public.orders(id) on delete restrict,
   transaction_id uuid not null unique references public.secoin_transactions(id) on delete restrict,
   primary key (user_id, product_id)
 );
-create table public.secoin_rate_limits (user_id uuid not null references auth.users(id) on delete cascade, action text not null, created_at timestamptz not null default now());
-create index secoin_rate_window on public.secoin_rate_limits(user_id, action, created_at);
+create table if not exists public.secoin_rate_limits (user_id uuid not null references auth.users(id) on delete cascade, action text not null, created_at timestamptz not null default now());
+create index if not exists secoin_rate_window on public.secoin_rate_limits(user_id, action, created_at);
 alter table public.secoin_wallet_locks enable row level security;
 alter table public.secoin_transactions enable row level security;
 alter table public.secoin_purchases enable row level security;
 alter table public.secoin_rate_limits enable row level security;
 revoke all on public.secoin_wallet_locks, public.secoin_transactions, public.secoin_purchases, public.secoin_rate_limits from public, anon, authenticated;
 grant select on public.secoin_transactions, public.secoin_purchases to authenticated;
+drop policy if exists secoin_read_own on public.secoin_transactions;
+drop policy if exists secoin_read_own on public.secoin_transactions;
 create policy secoin_read_own on public.secoin_transactions for select to authenticated using (user_id = auth.uid());
+drop policy if exists secoin_purchases_read_own on public.secoin_purchases;
+drop policy if exists secoin_purchases_read_own on public.secoin_purchases;
 create policy secoin_purchases_read_own on public.secoin_purchases for select to authenticated using (user_id = auth.uid());
 
 -- Always serialize every balance mutation for the same user on this row.
-create function public.secoin_lock_wallet(p_user uuid) returns void language plpgsql security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_lock_wallet(p_user uuid) returns void language plpgsql security definer set search_path = pg_catalog, public as $$
 begin
   insert into public.secoin_wallet_locks(user_id) values (p_user) on conflict do nothing;
   perform 1 from public.secoin_wallet_locks where user_id=p_user for update;
 end $$;
 revoke all on function public.secoin_lock_wallet(uuid) from public, anon, authenticated;
-create function public.secoin_balance() returns bigint language sql stable security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_balance() returns bigint language sql stable security definer set search_path = pg_catalog, public as $$
   select coalesce(sum(amount),0)::bigint from public.secoin_transactions where user_id=auth.uid() and status='completed'
 $$;
 revoke all on function public.secoin_balance() from public, anon;
 grant execute on function public.secoin_balance() to authenticated;
 
-create function public.secoin_request_topup(p_amount integer, p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_request_topup(p_amount integer, p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
 declare uid uuid := auth.uid(); existing uuid; result uuid;
 begin
   if uid is null then raise exception 'authentication required'; end if;
@@ -60,7 +64,7 @@ end $$;
 revoke all on function public.secoin_request_topup(integer,uuid) from public, anon;
 grant execute on function public.secoin_request_topup(integer,uuid) to authenticated;
 
-create function public.secoin_checkout(p_product uuid, p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_checkout(p_product uuid, p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
 declare uid uuid := auth.uid(); product public.products%rowtype; balance bigint; oid uuid; tx uuid;
 begin
   if uid is null or p_request is null then raise exception 'authentication required'; end if;
@@ -84,7 +88,7 @@ revoke all on function public.secoin_checkout(uuid,uuid) from public, anon;
 -- Checkout remains disabled until secure fulfillment and integration tests are in place.
 
 -- Manual confirmation is idempotent and requires an auditable reason.
-create function public.secoin_admin_confirm(p_transaction uuid, p_reason text) returns void language plpgsql security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_admin_confirm(p_transaction uuid, p_reason text) returns void language plpgsql security definer set search_path = pg_catalog, public as $$
 declare entry public.secoin_transactions%rowtype;
 begin
   if auth.uid() is null or not public.is_admin() then raise exception 'forbidden'; end if;
@@ -101,7 +105,7 @@ end $$;
 revoke all on function public.secoin_admin_confirm(uuid,text) from public, anon;
 grant execute on function public.secoin_admin_confirm(uuid,text) to authenticated;
 
-create function public.secoin_admin_adjust(p_user uuid,p_amount integer,p_reason text,p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
+create or replace function public.secoin_admin_adjust(p_user uuid,p_amount integer,p_reason text,p_request uuid) returns uuid language plpgsql security definer set search_path = pg_catalog, public as $$
 declare bal bigint; tx uuid;
 begin
   if auth.uid() is null or not public.is_admin() then raise exception 'forbidden'; end if;
@@ -117,14 +121,14 @@ begin
 end $$;
 revoke all on function public.secoin_admin_adjust(uuid,integer,text,uuid) from public, anon;
 grant execute on function public.secoin_admin_adjust(uuid,integer,text,uuid) to authenticated;
-create function public.secoin_admin_transactions() returns setof public.secoin_transactions language sql stable security definer set search_path=pg_catalog,public as $$
+create or replace function public.secoin_admin_transactions() returns setof public.secoin_transactions language sql stable security definer set search_path=pg_catalog,public as $$
   select * from public.secoin_transactions where auth.uid() is not null and public.is_admin() order by created_at desc limit 500
 $$;
 revoke all on function public.secoin_admin_transactions() from public, anon;
 grant execute on function public.secoin_admin_transactions() to authenticated;
 
 -- Price changes and their audit record are committed together.
-create function public.secoin_admin_set_price(p_product uuid, p_price integer, p_reason text)
+create or replace function public.secoin_admin_set_price(p_product uuid, p_price integer, p_reason text)
 returns void language plpgsql security definer set search_path = pg_catalog, public as $$
 declare old_price integer;
 begin

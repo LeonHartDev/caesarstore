@@ -1,47 +1,80 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { normalizeEmail, validateEmail } from '../lib/authRules.js';
+import { normalizeEmail, validateEmail, GENERIC_RESET_MESSAGE } from '../lib/rules.js';
+import Turnstile from '../components/Turnstile.jsx';
+import GlassPanel from '../components/GlassPanel.jsx';
+import { CAPTCHA_ENABLED, verifyCaptchaToken } from '../lib/captcha.js';
 
 export default function ForgotPassword() {
   const { requestPasswordReset } = useAuth();
   const [email, setEmail] = useState('');
+  const [token, setToken] = useState(null);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
-    const err = validateEmail(email);
-    if (err) return setError(err);
+  const onSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    const emailError = validateEmail(email);
+    if (emailError) return setError(emailError);
+    if (CAPTCHA_ENABLED && !token) return setError('Complete the human verification.');
+
     setBusy(true);
-    await requestPasswordReset(normalizeEmail(email));
+    if (CAPTCHA_ENABLED) {
+      try {
+        await verifyCaptchaToken(token, 'reset');
+      } catch (err) {
+        setBusy(false);
+        setError(err instanceof Error ? err.message : 'Verification failed.');
+        return undefined;
+      }
+    }
+    const { error: resetError } = await requestPasswordReset(normalizeEmail(email));
     setBusy(false);
-    setSent(true); // respons generik: tidak membocorkan apakah email terdaftar
+    if (resetError && /rate/i.test(resetError.message)) {
+      return setError('Too many requests. Please try again later.');
+    }
+    // Always the same answer, whether or not the address exists.
+    setSent(true);
+    return undefined;
   };
 
   return (
-    <section className="mx-auto grid max-w-md place-items-center px-4 py-12">
-      <div className="grid w-full gap-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 sm:p-8">
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Lupa password</p>
-        <h1 className="display text-[44px]">Atur ulang</h1>
-        {sent ? (
-          <p role="status" className="text-base">Jika email ini terdaftar, kami sudah mengirim tautan untuk mengatur ulang password.</p>
-        ) : (
-          <form onSubmit={onSubmit} noValidate className="grid gap-5">
-            <label htmlFor="email" className="grid gap-1.5 text-sm font-bold">
-              Email akun
-              <input id="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" enterKeyHint="send"
-                value={email} onChange={(e) => { setEmail(e.target.value); setError(''); }}
-                className="font-[inherit] min-h-11 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base font-normal text-[var(--fg)]" />
-            </label>
-            {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
-            <button type="submit" disabled={busy} className="min-h-12 rounded-full bg-[var(--fg)] px-6 font-bold text-[var(--bg)] disabled:opacity-70">
-              {busy ? 'Memproses…' : 'Kirim tautan'}
-            </button>
-          </form>
-        )}
-        <Link to="/login" className="text-sm underline">Kembali ke masuk</Link>
+    <section className="container section">
+      <div className="auth-wrap">
+        <GlassPanel className="auth-card">
+          <p className="eyebrow">Password reset</p>
+          <h1>Reset access</h1>
+          {sent ? (
+            <>
+              <p className="ok-text" style={{ margin: 0 }}>{GENERIC_RESET_MESSAGE}</p>
+              <Link to="/sign-in" className="btn btn--solid">Back to sign in</Link>
+            </>
+          ) : (
+            <form className="form" onSubmit={onSubmit} noValidate>
+              <label className="field-label">
+                Account email
+                <input
+                  className="field"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  maxLength={254}
+                />
+              </label>
+              {CAPTCHA_ENABLED && <Turnstile action="reset" onToken={setToken} />}
+              {error && <p className="error" role="alert">{error}</p>}
+              <button type="submit" className="btn btn--solid" disabled={busy}>
+                {busy ? 'Sending…' : 'Send reset link'}
+              </button>
+              <Link to="/sign-in" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>Back to sign in</Link>
+            </form>
+          )}
+        </GlassPanel>
       </div>
     </section>
   );
