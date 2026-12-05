@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { rupiah, waLink } from '../config/contact.js';
+import { MIN_PASSWORD } from '../lib/authRules.js';
 
 const tabs = [['profil', 'Profil'], ['keamanan', 'Keamanan'], ['pesanan', 'Pesanan'], ['preferensi', 'Preferensi'], ['bahaya', 'Zona berbahaya']];
 const field = 'account-input';
@@ -64,7 +65,28 @@ function ProfileForm({ profile, setProfile, user }) {
 }
 function SecurityForm({ user }) {
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  return <div className="account-form"><h2>Keamanan</h2><p>Email saat ini: <strong>{user.email}</strong></p><p>Perubahan email dan password belum tersedia. Hubungi kami jika butuh bantuan; fitur ini memerlukan verifikasi ulang dan pembatasan percobaan di server.</p><button className="btn-ghost" disabled={busy} onClick={async () => { setBusy(true); const { error } = await supabase.auth.signOut({ scope: 'global' }); if (error) setMsg(error.message); setBusy(false); }}>Keluar dari semua perangkat</button>{msg && <p role="alert">{msg}</p>}</div>;
+  const [current, setCurrent] = useState(''); const [password, setPassword] = useState(''); const [confirm, setConfirm] = useState('');
+  async function changePassword(e) {
+    e.preventDefault(); setMsg('');
+    if (!current) return setMsg('Masukkan password saat ini.');
+    if (password.length < MIN_PASSWORD) return setMsg(`Password baru minimal ${MIN_PASSWORD} karakter.`);
+    if (password !== confirm) return setMsg('Konfirmasi password tidak sama.');
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({ email: user.email, password: current });
+      if (authError) { setMsg('Verifikasi gagal. Periksa password saat ini atau coba lagi nanti.'); return; }
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) { setMsg(`Password belum berhasil diubah: ${error.message}`); return; }
+      setCurrent(''); setPassword(''); setConfirm(''); setMsg('Password berhasil diubah.');
+    } catch { setMsg('Tidak dapat terhubung. Coba lagi nanti.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="account-form"><h2>Keamanan</h2><p>Email saat ini: <strong>{user.email}</strong></p><form className="account-form" onSubmit={changePassword}>
+    <label>Password saat ini<input className={field} type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} required /></label>
+    <label>Password baru (minimal {MIN_PASSWORD} karakter)<input className={field} type="password" autoComplete="new-password" minLength={MIN_PASSWORD} value={password} onChange={e => setPassword(e.target.value)} required /></label>
+    <label>Ulangi password baru<input className={field} type="password" autoComplete="new-password" minLength={MIN_PASSWORD} value={confirm} onChange={e => setConfirm(e.target.value)} required /></label>
+    <button className="btn-solid" disabled={busy}>{busy ? 'Memproses…' : 'Ubah password'}</button>
+  </form><button type="button" className="btn-ghost" disabled={busy} onClick={async () => { setBusy(true); const { error } = await supabase.auth.signOut({ scope: 'global' }); if (error) setMsg(error.message); setBusy(false); }}>Keluar dari semua perangkat</button>{msg && <p role="status">{msg}</p>}</div>;
 }
 function OrderHistory({ user }) {
   const [orders, setOrders] = useState(null); const [error, setError] = useState('');
@@ -83,7 +105,7 @@ export default function AccountPage() {
   const [profile, setProfile] = useState(null); const [error, setError] = useState(''); const reduce = useReducedMotion();
   useEffect(() => { if (!user) return undefined; let live = true; setProfile(null); supabase.from('profiles').select('id,display_name,username,whatsapp,avatar_url,marketing_opt_in,theme').eq('id', user.id).maybeSingle().then(({ data, error: err }) => { if (live) { setProfile(data); setError(err?.message || (!data ? 'Profil tidak ditemukan.' : '')); } }); return () => { live = false; }; }, [user?.id]);
   if (!ready) return <section className="section container">Memuat…</section>;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" state={{ from: "/akun" }} replace />;
   const content = !profile ? <p role="status">{error ? `Profil tidak dapat dimuat: ${error}` : 'Memuat profil…'}</p> : tab === 'profil' ? <ProfileForm profile={profile} setProfile={setProfile} user={user} /> : tab === 'keamanan' ? <SecurityForm user={user} /> : tab === 'pesanan' ? <OrderHistory user={user} /> : tab === 'preferensi' ? <PreferencesForm profile={profile} setProfile={setProfile} user={user} /> : <DangerZone />;
   return <section className="section container account-layout"><div><p className="meta">Ruang personal / Akun</p><h1 className="display account-title">Halo,<br />{profile?.display_name || profile?.username || 'kamu'}.</h1><p className="muted">Semua yang kamu butuhkan untuk mengelola akunmu, di satu tempat.</p></div><div><nav aria-label="Menu akun" className="account-tabs">{tabs.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => setParams({ tab: key })}>{label}{tab === key && <motion.span className="account-tab-indicator" layoutId={reduce ? undefined : 'account-tab'} transition={{ type: 'spring', stiffness: 400, damping: 35 }} />}</button>)}</nav><GlassPanel className="account-panel">{content}</GlassPanel></div></section>;
 }
