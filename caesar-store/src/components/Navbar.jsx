@@ -150,6 +150,7 @@ export default function Navbar() {
             autoComplete="off"
             enterKeyHint="search"
           />
+          <button className="search-submit" type="submit" aria-label="Cari produk"><Icon d={<><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>} /></button>
         </form>
         <MusicPlayer />
         <ThemeToggle />
