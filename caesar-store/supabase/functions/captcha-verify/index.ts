@@ -18,7 +18,7 @@ import {
 
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const HCAPTCHA_URL = 'https://hcaptcha.com/siteverify';
-const ACTIONS = new Set(['signup', 'login', 'reset', 'topup', 'checkout', 'review', 'resend']);
+const ACTIONS = new Set(['signup', 'login', 'reset', 'topup', 'checkout', 'review', 'resend', 'delete']);
 
 async function verifyTurnstile(token, ip) {
   const body = new FormData();

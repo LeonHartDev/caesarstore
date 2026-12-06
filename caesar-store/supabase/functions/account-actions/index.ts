@@ -100,7 +100,14 @@ Deno.serve(async (req) => {
     return guarded;
   }
 
+  let payload: Payload = {};
+  try {
+    payload = await req.json();
+  } catch { /* an empty body is answered with unknown_action below */ }
+
+  const action = String(payload?.action ?? '');
   const auth = bearer(req);
+  const accessToken = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -108,17 +115,18 @@ Deno.serve(async (req) => {
   const { user, error: authError } = await requireUser(admin, auth);
   if (!user) return json({ error: authError }, 401);
 
+  const ip = await clientIp(req);
+  const ipHash = identityHash(req);
+
   if (action === 'list_sessions') {
-    const [{ data: registry, error: registryError }, { data: authData }] = await Promise.all([
-      admin.from('user_sessions')
-        .select('id, session_id, user_agent, created_at, last_seen_at, revoked_at')
-        .eq('user_id', user.id)
-        .order('last_seen_at', { ascending: false })
-        .limit(20),
-      admin.auth.admin.listUserSessions?.(user.id) ?? Promise.resolve({ data: null }),
-    ]);
+    const { data: registry, error: registryError } = await admin
+      .from('user_sessions')
+      .select('id, session_id, user_agent, created_at, last_seen_at, revoked_at')
+      .eq('user_id', user.id)
+      .order('last_seen_at', { ascending: false })
+      .limit(20);
     if (registryError) return json({ error: 'server_error' }, 500);
-    return json({ sessions: registry ?? [], auth_sessions: authData?.sessions ?? [] });
+    return json({ sessions: registry ?? [] });
   }
 
   if (action === 'change_password') {
@@ -149,12 +157,14 @@ Deno.serve(async (req) => {
     if (pwned > 0) {
       return json({ error: 'pwned', message: 'This password appears in known breach lists.' }, 400);
     }
+    // Note: the deployed bundle mirrors this check; keep the two in sync.
 
     const { error: updateError } = await admin.auth.admin.updateUserById(user.id, { password: next });
     if (updateError) return json({ error: 'server_error' }, 500);
 
-    // Invalidate every other session after a credential change.
-    await admin.auth.admin.signOut(user.id, 'others').catch(() => {});
+    // Invalidate every other session after a credential change. The admin API
+    // addresses sessions by JWT, so the caller's own token is what we pass.
+    if (accessToken) await admin.auth.admin.signOut(accessToken, 'others').catch(() => {});
     await admin.from('user_sessions')
       .update({ revoked_at: new Date().toISOString() })
       .eq('user_id', user.id).is('revoked_at', null);
@@ -169,7 +179,8 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'revoke_all') {
-    const { error } = await admin.auth.admin.signOut(user.id, 'global');
+    if (!accessToken) return json({ error: 'invalid_token' }, 401);
+    const { error } = await admin.auth.admin.signOut(accessToken, 'global');
     if (error) return json({ error: 'server_error' }, 500);
     await admin.from('user_sessions')
       .update({ revoked_at: new Date().toISOString() })
@@ -201,9 +212,13 @@ Deno.serve(async (req) => {
       return json({ error: 'current_password_incorrect' }, 403);
     }
 
-    if (captcha) {
+    // When Turnstile is deployed on the site the token is mandatory here; when it
+    // is not configured at all, the typed confirmation + password still apply.
+    const turnstileDeployed = Boolean(turnstileSecret());
+    if (turnstileDeployed) {
+      if (!captcha) return json({ error: 'captcha_required' }, 400);
       const ok = await verifyTurnstile(captcha, ip);
-      if (ok === false) return json({ error: 'captcha_failed' }, 403);
+      if (ok !== true) return json({ error: 'captcha_failed' }, 403);
     }
 
     // Queue the deletion with a 15 minute undo window. The scheduled worker

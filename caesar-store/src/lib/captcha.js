@@ -105,14 +105,16 @@ export async function verifyCaptchaToken(token, action, { allowEmpty = false } =
  * Money actions call this immediately before the RPC; without a proof the database
  * refuses to move SeCoin.
  *
- * When no site key is configured the widget cannot render, so the call goes to
- * captcha-verify without a token: the server issues the proof only if it is
- * explicitly running with CAPTCHA_BYPASS. Otherwise it answers captcha_required
- * and the user sees a real message instead of a dead button.
+ * When no site key is configured the widget cannot render, so this returns null
+ * and the caller decides whether the action may proceed without a proof (it
+ * still needs its own password check server-side).
  */
 export async function getCaptchaProof(action) {
-  const token = CAPTCHA_ENABLED ? await runWidget(action) : null;
-  return verifyCaptchaToken(token, action, { allowEmpty: !CAPTCHA_ENABLED });
+  // No site key = the widget cannot render. The server still refuses to move
+  // money; destructive actions fall back to password + typed confirmation.
+  if (!CAPTCHA_ENABLED) return null;
+  const token = await runWidget(action);
+  return verifyCaptchaToken(token, action);
 }
 
 export function resetTurnstile() {

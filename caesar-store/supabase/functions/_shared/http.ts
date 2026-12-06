@@ -3,13 +3,6 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
-export const OWN_SITE_HEADERS = [
-  'strict-transport-security: max-age=63072000; includeSubDomains; preload',
-  'x-content-type-options: nosniff',
-  'referrer-policy: strict-origin-when-cross-origin',
-  'cache-control: no-store',
-].join('\r\n');
-
 export function env(name) {
   const v = Deno.env.get(name);
   if (!v) throw new Error(`missing_env_${name}`);
@@ -65,19 +58,6 @@ export function serviceClient() {
   });
 }
 
-export function userClient(authHeader) {
-  return createClient(env('SUPABASE_ANON_KEY'), env('SUPABASE_ANON_KEY'), {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      headers: {
-        Authorization: authHeader ?? '',
-        'x-client-info': 'caesar-edge',
-      },
-    },
-  });
-}
-
-// Resolves the caller from the JWT. Never trusts user ids sent in the body.
 export async function requireUser(supabase, authHeader) {
   if (!authHeader?.startsWith('Bearer ')) {
     return { user: null, error: 'missing_authorization' };
@@ -99,19 +79,7 @@ export function identityHash(req) {
   return `ip_${h.toString(16).padStart(8, '0')}`;
 }
 
-// Exponential-offset limiter, expressed as SQLSTATE 42900 from the database.
-export async function hitRateLimit(supabase, actor, action, limit, windowSql, gapSql = 'null') {
-  const { data, error } = await supabase.rpc('rate_limit_hit', {
-    p_actor: actor,
-    p_action: action,
-    p_limit: limit,
-    p_window: windowSql,
-    p_min_gap: gapSql,
-  });
-  if (error) throw error;
-  return data === true;
-}
-
+// Authorization header exactly as received; requireUser() validates it.
 export function bearer(req) {
   return req.headers.get('authorization') ?? '';
 }

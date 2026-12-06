@@ -58,15 +58,23 @@ export default function SecurityTab() {
   const [pendingDeletion, setPendingDeletion] = useState(null);
   const [revoking, setRevoking] = useState(false);
 
+  // Reads the caller's own rows straight from auth.sessions through a
+  // security-definer RPC; no token ever reaches the browser.
   const loadSessions = useCallback(async () => {
     setError('');
-    const { data, error: actionError } = await callAccountAction({ action: 'list_sessions' });
-    if (actionError) {
-      setError(explainActionError(actionError));
+    const { data, error: rpcError } = await supabase.rpc('account_sessions');
+    if (rpcError) {
+      setError('Your sessions could not be loaded. Refresh to try again.');
       setSessions([]);
       return;
     }
-    setSessions(data.sessions ?? []);
+    setSessions((data ?? []).map((row) => ({
+      id: row.id,
+      user_agent: row.user_agent,
+      created_at: row.created_at,
+      last_seen_at: row.updated_at ?? row.created_at,
+      revoked_at: null,
+    })));
   }, []);
 
   const loadDeletion = useCallback(async () => {
@@ -167,7 +175,7 @@ export default function SecurityTab() {
         </div>
 
         {sessions === null && <Skeleton height={64} radius={12} />}
-        {sessions?.length === 0 && <EmptyState title="No sessions recorded yet">A row appears here after your next password check.</EmptyState>}
+        {sessions?.length === 0 && <EmptyState title="No sessions recorded yet">A row appears here after your next sign-in.</EmptyState>}
         {sessions?.map((row) => (
           <div key={row.id ?? row.session_id} className="list-row">
             <div style={{ minWidth: 0 }}>
@@ -326,16 +334,13 @@ function DeleteAccountModal({ email, onClose, onDone }) {
     setBusy(true);
     let captchaToken = '';
     try {
-      // Mint a token only when Turnstile is configured; the server decides.
-      const proof = await getCaptchaProof('delete');
-      captchaToken = proof ?? '';
+      // No site key means no widget: the server still requires the typed
+      // confirmation plus the current password for this action.
+      captchaToken = (await getCaptchaProof('delete')) ?? '';
     } catch (captchaError) {
-      if (!/not available|not configured/i.test(captchaError.message)) {
-        setBusy(false);
-        setError(captchaError.message);
-        return undefined;
-      }
-      captchaToken = '';
+      setBusy(false);
+      setError(captchaError instanceof Error ? captchaError.message : 'Verification failed.');
+      return undefined;
     }
 
     const { data, error: actionError } = await callAccountAction({

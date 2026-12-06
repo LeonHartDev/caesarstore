@@ -323,7 +323,7 @@ stable
 security definer
 set search_path = public, auth
 as $$
-  select s.id, s.user_agent, s.ip, s.created_at, s.updated_at
+  select s.id, s.user_agent, s.ip::text, s.created_at, s.updated_at
   from auth.sessions s
   where s.user_id = auth.uid()
   order by s.updated_at desc nulls last
