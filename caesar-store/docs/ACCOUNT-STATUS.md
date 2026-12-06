@@ -48,6 +48,12 @@ dinyalakan lewat Dashboard → Authentication:
 2. **Auth → Providers → Email → Password minimum length: 10**
    (frontend sudah memakai `MIN_PASSWORD = 10`, server masih 6 sampai diubah).
 
+Catatan: saat memperbarui `site_url`/`uri_allow_list` lewat connector, Supabase
+mengembalikan beberapa field opsional lain ke nilai default (`rate_limit_email_sent`,
+`sms_provider`, `security_captcha_provider`). Ketiganya tidak dipakai toko ini
+(SMS mati, captcha ditangani Turnstile sendiri, email dibatasi di `auth-hook` dan
+di database), tetapi sebaiknya diisi ulang saat membuka dashboard.
+
 Selama hook *Send Email* belum aktif, Supabase masih memakai SMTP bawaannya;
 begitu diaktifkan, semua email auth dikirim lewat Resend sehingga
 `RESEND_API_KEY` dan `EMAIL_FROM` wajib diisi.
