@@ -1,229 +1,414 @@
-import AdminSeCoin from '../components/AdminSeCoin.jsx';
-import { SECOIN_ENABLED } from '../config/secoin.js';
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { supabase } from '../lib/supabase.js';
+import { formatDateTime, rupiah } from '../config/site.js';
+import { formatSeCoin } from '../config/secoin.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import GlassPanel from '../components/GlassPanel.jsx';
-import { rupiah, AI_MODELS } from '../config/contact.js';
+import { EmptyState, ErrorState, PageSkeleton, Skeleton } from '../components/ui/State.jsx';
+import Modal from '../components/ui/Modal.jsx';
 
-const CATEGORIES = ['copywriting', 'desain', 'coding', 'riset', 'produktivitas'];
-const EMPTY = { name: '', slug: '', category: 'copywriting', price: '', secoin_price: '', description: '', preview_text: '', rating: '0', image_url: '', ai_models: [] };
-
-function validate(f) {
-  const e = {};
-  if (f.name.trim().length < 3 || f.name.length > 120) e.name = 'Nama 3 sampai 120 karakter.';
-  if (!/^[a-z0-9-]{3,80}$/.test(f.slug)) e.slug = 'Slug: huruf kecil, angka, tanda hubung (3–80).';
-  if (!CATEGORIES.includes(f.category)) e.category = 'Kategori tidak valid.';
-  if (!/^\d+$/.test(String(f.price))) e.price = 'Harga harus bilangan bulat, tidak negatif.';
-  if (f.secoin_price && (!/^\d+$/.test(String(f.secoin_price)) || (Number(f.secoin_price) < 1 || Number(f.secoin_price) > 100000))) e.secoin_price = 'SeCoin price must be a positive integer.';
-  if (f.description.length > 2000) e.description = 'Maksimal 2000 karakter.';
-  if (f.preview_text.length > 4000) e.preview_text = 'Maksimal 4000 karakter.';
-  const r = Number(f.rating);
-  if (Number.isNaN(r) || r < 0 || r > 5) e.rating = 'Rating 0 sampai 5.';
-  if (f.image_url && !/^https:\/\/.+/.test(f.image_url)) e.image_url = 'URL gambar harus https.';
-  if (!f.ai_models.length) e.ai_models = 'Pilih minimal satu model AI.';
-  if (f.ai_models.some((m) => !AI_MODELS.includes(m))) e.ai_models = 'Model AI tidak valid.';
-  return e;
+async function adminCall(payload) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return { error: new Error('authentication_required') };
+  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-actions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: new Error(data.error ?? 'request_failed') };
+  return { error: null, data };
 }
 
-const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+function ReasonField({ value, onChange, label = 'Reason (audited, min 5 chars)' }) {
+  return (
+    <label className="field-label">
+      {label}
+      <input className="field" value={value} onChange={(event) => onChange(event.target.value)} minLength={5} maxLength={500} />
+    </label>
+  );
+}
 
 export default function Admin() {
-  const { user, isAdmin, ready } = useAuth();
+  const { user, ready, isAdmin } = useAuth();
+  const [dashboard, setDashboard] = useState(null);
   const [products, setProducts] = useState([]);
-  const [form, setForm] = useState(EMPTY);
-  const [errors, setErrors] = useState({});
-  const [toast, setToast] = useState(null);
-  const [confirmId, setConfirmId] = useState(null);
-  const [loadError, setLoadError] = useState('');
+  const [topUps, setTopUps] = useState([]);
+  const [ledger, setLedger] = useState([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState(null);
 
-  const notify = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2800);
-  };
-
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id,slug,name,category,price,rating,image_url,release_number,ai_models' + (SECOIN_ENABLED ? ',secoin_price' : ''))
-      .order('release_number', { ascending: false });
-    if (error) setLoadError('Gagal memuat produk: ' + error.message);
-    else setProducts(data || []);
+  const loadAll = useCallback(async () => {
+    setError('');
+    const [dash, prods, payments, txs] = await Promise.all([
+      adminCall({ action: 'dashboard' }),
+      supabase.from('products').select('id,name,slug,secoin_price,price,is_active').order('name'),
+      supabase
+        .from('payment_orders')
+        .select('id,reference,user_id,secoin_amount,bonus_secoin,rupiah_amount,method,status,created_at')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(50),
+      supabase.rpc('admin_ledger', { p_limit: 100 }),
+    ]);
+    if (dash.error) {
+      setError(dash.error.message === 'forbidden' ? 'forbidden' : 'The admin dashboard could not load.');
+      return;
+    }
+    setDashboard(dash.data.result);
+    setProducts(prods.data ?? []);
+    setTopUps(payments.data ?? []);
+    setLedger(txs.data ?? []);
   }, []);
 
-  useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
-
-  // Escape menutup dialog hapus
   useEffect(() => {
-    if (!confirmId) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setConfirmId(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [confirmId]);
+    if (ready && user && isAdmin) loadAll();
+  }, [ready, user, isAdmin, loadAll]);
 
-  if (ready && !user) return <Navigate to="/login" replace />;
-  if (ready && !isAdmin) {
-    return <section className="section container"><p className="error">Akun ini tidak punya akses admin.</p></section>;
+  const run = async (payload, successMessage) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const { error: actionError } = await adminCall(payload);
+    setBusy(false);
+    if (actionError) {
+      const message = actionError.message;
+      setError(
+        message === 'forbidden' ? 'Your admin access was rejected by the server.'
+          : /not_found|unknown_reference/.test(message) ? 'That record no longer exists.'
+            : /reason/.test(message) ? 'A reason of at least 5 characters is required.'
+              : /insufficient/.test(message) ? 'The balance would go negative.'
+                : 'The action failed. Nothing was changed.',
+      );
+      return false;
+    }
+    setNotice(successMessage);
+    setDialog(null);
+    await loadAll();
+    return true;
+  };
+
+  const bestSellers = useMemo(() => dashboard?.best_sellers ?? [], [dashboard]);
+  const series = useMemo(() => dashboard?.topups_series ?? [], [dashboard]);
+  const maxSeries = Math.max(1, ...series.map((row) => Number(row.secoin)));
+
+  if (!ready) return <section className="container section"><PageSkeleton rows={4} /></section>;
+  if (!user) return <Navigate to="/sign-in?next=/admin" replace />;
+  if (!isAdmin) {
+    return (
+      <section className="container section">
+        <EmptyState title="Admins only" action={<Link to="/" className="btn btn--sm">Back home</Link>}>
+          This area is not available for your account. Admin status is verified server-side on every action.
+        </EmptyState>
+      </section>
+    );
   }
 
-  const update = (k) => (e) => {
-    const v = e.target.value;
-    setForm((f) => ({ ...f, [k]: v, ...(k === 'name' && !f.slug ? { slug: slugify(v) } : {}) }));
-  };
-
-  const toggleModel = (m) => setForm((f) => ({
-    ...f,
-    ai_models: f.ai_models.includes(m) ? f.ai_models.filter((x) => x !== m) : [...f.ai_models, m],
-  }));
-
-  const logActivity = (action, entityId, detail) =>
-    supabase.from('admin_activity_log').insert({ actor_id: user.id, action, entity: 'product', entity_id: String(entityId), detail });
-
-  const onCreate = async (e) => {
-    e.preventDefault();
-    const errs = validate(form);
-    setErrors(errs);
-    if (Object.keys(errs).length) return;
-    const { data, error } = await supabase
-      .from('products')
-      .insert({
-        name: form.name.trim(),
-        slug: form.slug,
-        category: form.category,
-        price: Number(form.price),
-        ...(SECOIN_ENABLED ? { secoin_price: form.secoin_price ? Number(form.secoin_price) : null } : {}),
-        description: form.description || null,
-        preview_text: form.preview_text || null,
-        rating: Number(form.rating),
-        image_url: form.image_url || null,
-        ai_models: form.ai_models,
-      })
-      .select('id,slug,name,category,price,rating,image_url,release_number,ai_models')
-      .single();
-    if (error) return notify('Gagal menambah produk: ' + error.message);
-    await logActivity('product.create', data.id, { name: data.name });
-    setForm(EMPTY);
-    setErrors({});
-    notify('Produk ditambahkan.');
-    load();
-  };
-
-  const onSetSeCoinPrice = async (product) => {
-    const input = window.prompt('SeCoin price (1–100000), or leave empty to disable:', product.secoin_price ?? '');
-    if (input === null) return;
-    const trimmed = input.trim();
-    const price = trimmed === '' ? null : Number(trimmed);
-    if (trimmed !== '' && (!/^\d+$/.test(trimmed) || !Number.isInteger(price) || price < 1 || price > 100000)) return notify('Invalid SeCoin price.');
-    const reason = window.prompt('Reason for changing this price (at least 5 characters):');
-    if (!reason || reason.trim().length < 5 || reason.length > 500) return notify('A reason is required.');
-    const { error } = await supabase.rpc('secoin_admin_set_price', { p_product: product.id, p_price: price, p_reason: reason });
-    if (error) return notify('Could not update SeCoin price: ' + error.message);
-    notify('SeCoin price updated.');
-    await load();
-  };
-
-  const onDelete = async (id) => {
-    const target = products.find((p) => p.id === id);
-    const { error } = await supabase.from('products').delete().eq('id', id);
-    setConfirmId(null);
-    if (error) return notify('Gagal menghapus: ' + error.message);
-    await logActivity('product.delete', id, { name: target?.name });
-    notify('Produk dihapus.');
-    load();
-  };
-
   return (
-    <section className="section container" style={{ display: 'grid', gap: 40 }}>
-      <div>
-        <p className="meta">Panel admin · <Link to="/admin/akses" className="underline">Kelola admin</Link></p>
-        <h1 className="display" style={{ fontSize: 'clamp(40px, 6vw, 80px)' }}>Produk</h1>
+    <section className="container section">
+      <div className="section-head">
+        <div>
+          <p className="eyebrow">Admin</p>
+          <h1 className="h1">Store control</h1>
+          <p>Every mutation here goes through admin-actions and is written to the audit log.</p>
+        </div>
+        <button type="button" className="btn btn--sm" onClick={loadAll} disabled={busy}>Refresh</button>
       </div>
 
-      {loadError && <p className="error">{loadError}</p>}
+      {error === 'forbidden' && <ErrorState>The server rejected your admin session. Sign in again.</ErrorState>}
+      {error && error !== 'forbidden' && <div className="notice notice--accent" role="alert">{error}</div>}
+      {notice && <div className="notice notice--ok" role="status">{notice}</div>}
 
-      <div>
-        <p className="meta table-hint" style={{ margin: '0 0 8px' }}>Geser tabel ke samping untuk melihat semua kolom.</p>
-        <div style={{ overflowX: 'auto' }}>
-        <table className="admin">
-          <thead>
-            <tr><th>Gambar</th><th>Nama</th><th>Kategori</th><th>Model AI</th><th>Harga</th><th>Rating</th><th>Aksi</th></tr>
-          </thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td data-label="Gambar">{p.image_url ? <img src={p.image_url} alt="" width={48} height={36} style={{ objectFit: 'cover' }} /> : <span className="meta">—</span>}</td>
-                <td data-label="Nama"><strong>{p.name}</strong></td>
-                <td data-label="Kategori">{p.category}</td>
-                <td data-label="Model AI">{(p.ai_models || []).join(', ') || '—'}</td>
-                <td data-label="Harga">{rupiah(p.price)}{SECOIN_ENABLED && <><br /><span>{p.secoin_price == null ? "SeCoin disabled" : `${p.secoin_price} SC`}</span></>}</td>
-                <td data-label="Rating">{Number(p.rating).toFixed(1)}</td>
-                <td data-label="Aksi">{SECOIN_ENABLED && <button type="button" className="btn-ghost" onClick={() => onSetSeCoinPrice(p)}>Set SeCoin price</button>}<button type="button" className="btn-ghost" style={{ padding: '6px 12px' }} onClick={() => setConfirmId(p.id)}>Hapus</button></td>
-              </tr>
-            ))}
-            {products.length === 0 && !loadError && (
-              <tr><td colSpan={7} className="muted">Belum ada produk. Tambahkan lewat form di bawah.</td></tr>
-            )}
-          </tbody>
-        </table>
+      <div className="stat-grid">
+        <div className="stat">
+          <span className="stat-label">Revenue (paid orders)</span>
+          <strong>{dashboard ? rupiah(dashboard.revenue_rupiah) : '—'}</strong>
+          <span className="muted">all time</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Top-ups today</span>
+          <strong>{dashboard ? formatSeCoin(dashboard.topups_today_secoin) : '—'}</strong>
+          <span className="muted">SeCoin credited</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Purchases today</span>
+          <strong>{dashboard?.purchases_today ?? '—'}</strong>
+          <span className="muted">completed</span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Customers</span>
+          <strong>{dashboard?.users_total ?? '—'}</strong>
+          <span className="muted">profiles</span>
         </div>
       </div>
 
-      <GlassPanel as="form" onSubmit={onCreate} style={{ padding: 24, display: 'grid', gap: 16, maxWidth: 720 }} noValidate>
-        <p className="meta" style={{ margin: 0 }}>Tambah produk</p>
-        <label className="field-label">Nama<input className="field" value={form.name} onChange={update('name')} />{errors.name && <span className="error">{errors.name}</span>}</label>
-        <label className="field-label">Slug<input className="field" value={form.slug} onChange={update('slug')} />{errors.slug && <span className="error">{errors.slug}</span>}</label>
-        <label className="field-label">Kategori
-          <select className="field" value={form.category} onChange={update('category')}>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <fieldset className="field-label" style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={{ marginBottom: 6 }}>Model AI (pilih satu atau lebih)</legend>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {AI_MODELS.map((m) => (
-              <label key={m} className="tag" style={{ cursor: 'pointer', display: 'inline-flex', gap: 6, alignItems: 'center', minHeight: 44, padding: '8px 14px' }}>
-                <input type="checkbox" checked={form.ai_models.includes(m)} onChange={() => toggleModel(m)} />
-                {m}
-              </label>
+      <div className="admin-grid">
+        <GlassPanel className="admin-section">
+          <div className="section-head" style={{ marginBottom: 0 }}>
+            <div>
+              <p className="eyebrow">Pending top-ups</p>
+              <h2 className="h3">Confirm payments</h2>
+            </div>
+          </div>
+          {topUps.length === 0 && <p className="muted" style={{ margin: 0 }}>Nothing waiting for confirmation.</p>}
+          {topUps.map((order) => (
+            <div key={order.id} className="list-row">
+              <div style={{ minWidth: 0 }}>
+                <strong className="mono" style={{ fontSize: 13 }}>{order.reference}</strong>
+                <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+                  {rupiah(order.rupiah_amount)} · {formatSeCoin(order.secoin_amount + order.bonus_secoin)} SC · {formatDateTime(order.created_at)}
+                </p>
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => setDialog({ type: 'confirm_topup', order })}
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          ))}
+        </GlassPanel>
+
+        <GlassPanel className="admin-section">
+          <p className="eyebrow">Top-ups, last 7 days</p>
+          <div className="bars" role="img" aria-label="SeCoin credited per day for the last seven days">
+            {series.length === 0 && <Skeleton height={100} radius={10} />}
+            {series.map((row) => (
+              <div key={row.day} className="bar" style={{ height: `${Math.max(6, (Number(row.secoin) / maxSeries) * 100)}%` }} title={`${row.day}: ${formatSeCoin(row.secoin)} SC`} />
             ))}
           </div>
-          {errors.ai_models && <span className="error">{errors.ai_models}</span>}
-        </fieldset>
-        <label className="field-label">Harga (Rp)<input className="field" inputMode="numeric" value={form.price} onChange={update('price')} />{errors.price && <span className="error">{errors.price}</span>}</label>
-        {SECOIN_ENABLED && <label className="field-label">SeCoin price (optional)<input className="field" type="number" min="1" step="1" value={form.secoin_price} onChange={update('secoin_price')} />{errors.secoin_price && <span className="error">{errors.secoin_price}</span>}</label>}
-        <label className="field-label">Deskripsi<textarea className="field" rows={3} value={form.description} onChange={update('description')} />{errors.description && <span className="error">{errors.description}</span>}</label>
-        <label className="field-label">Teks preview (contoh prompt)<textarea className="field" rows={4} value={form.preview_text} onChange={update('preview_text')} />{errors.preview_text && <span className="error">{errors.preview_text}</span>}</label>
-        <label className="field-label">Rating (0–5)<input className="field" value={form.rating} onChange={update('rating')} />{errors.rating && <span className="error">{errors.rating}</span>}</label>
-        <label className="field-label">URL gambar (https)<input className="field" value={form.image_url} onChange={update('image_url')} />{errors.image_url && <span className="error">{errors.image_url}</span>}</label>
-        <button className="btn-solid" type="submit">Simpan produk</button>
-      </GlassPanel>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            {series.map((row) => (
+              <span key={row.day} className="muted" style={{ fontSize: 10 }}>{new Date(row.day).toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+            ))}
+          </div>
 
-      {SECOIN_ENABLED && <AdminSeCoin />}
-      <AnimatePresence>
-        {confirmId && (
-          <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setConfirmId(null)}>
-            <GlassPanel as="div" className="modal" role="dialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}
-            >
-              <h2 id="del-title" className="display" style={{ fontSize: 28 }}>Hapus produk?</h2>
-              <p className="muted">Tindakan ini tidak bisa dibatalkan.</p>
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                <button className="btn-ghost" type="button" onClick={() => setConfirmId(null)}>Batal</button>
-                <button className="btn-solid" type="button" onClick={() => onDelete(confirmId)}>Hapus</button>
+          <p className="eyebrow" style={{ marginTop: 8 }}>Best sellers</p>
+          {bestSellers.length === 0 && <p className="muted" style={{ margin: 0 }}>No sales yet.</p>}
+          {bestSellers.map((row) => (
+            <div key={row.id} className="list-row">
+              <span style={{ fontSize: 14 }}>{row.name}</span>
+              <span className="mono" style={{ fontSize: 12 }}>{row.sales}</span>
+            </div>
+          ))}
+        </GlassPanel>
+
+        <GlassPanel className="admin-section">
+          <p className="eyebrow">Prices</p>
+          <h2 className="h3">Set SeCoin prices</h2>
+          {products.map((product) => (
+            <div key={product.id} className="list-row">
+              <span style={{ minWidth: 0, fontSize: 14 }}>{product.name}</span>
+              <div className="row" style={{ gap: 8 }}>
+                <span className="mono" style={{ fontSize: 13 }}>{product.secoin_price ?? '—'}</span>
+                <button type="button" className="btn btn--sm" onClick={() => setDialog({ type: 'set_price', product })}>
+                  Edit
+                </button>
               </div>
-            </GlassPanel>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </div>
+          ))}
+        </GlassPanel>
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div className="glass toast" role="status" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}>
-            {toast}
-          </motion.div>
+        <GlassPanel className="admin-section">
+          <p className="eyebrow">Wallet</p>
+          <h2 className="h3">Adjust a balance</h2>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Adjustments are idempotent per admin session and always audited.
+          </p>
+          <button type="button" className="btn btn--sm" style={{ justifySelf: 'start' }} onClick={() => setDialog({ type: 'adjust_balance' })}>
+            New adjustment
+          </button>
+          <button type="button" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }} onClick={() => setDialog({ type: 'refund' })}>
+            Refund an order
+          </button>
+        </GlassPanel>
+      </div>
+
+      <div className="stack">
+        <p className="eyebrow" style={{ margin: 0 }}>Ledger (latest 100)</p>
+        {ledger.length === 0 && <p className="muted" style={{ margin: 0 }}>No transactions recorded.</p>}
+        {ledger.length > 0 && (
+          <div className="table-wrap panel" style={{ padding: 0 }}>
+            <table className="table">
+              <thead>
+                <tr><th scope="col">When</th><th scope="col">User</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Reference</th></tr>
+              </thead>
+              <tbody>
+                {ledger.map((row) => (
+                  <tr key={row.id}>
+                    <td>{formatDateTime(row.created_at)}</td>
+                    <td className="mono" style={{ fontSize: 11 }}>{row.user_id.slice(0, 8)}…</td>
+                    <td>{row.type}</td>
+                    <td className="mono" style={{ textAlign: 'right' }}>{row.amount > 0 ? '+' : ''}{formatSeCoin(row.amount)}</td>
+                    <td className="muted" style={{ fontSize: 11 }}>{row.reference}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </AnimatePresence>
+      </div>
+
+      {dialog?.type === 'set_price' && (
+        <SetPriceModal product={dialog.product} busy={busy} onClose={() => setDialog(null)} onSubmit={run} />
+      )}
+      {dialog?.type === 'confirm_topup' && (
+        <ReasonModal
+          title={`Confirm ${dialog.order.reference}`}
+          description={`Credit ${formatSeCoin(dialog.order.secoin_amount + dialog.order.bonus_secoin)} SeCoin after verifying the payment.`}
+          submitLabel="Confirm payment"
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onSubmit={(reason) => run({ action: 'confirm_topup', reference: dialog.order.reference, reason }, 'Top-up confirmed.')}
+        />
+      )}
+      {dialog?.type === 'adjust_balance' && (
+        <AdjustModal busy={busy} onClose={() => setDialog(null)} onSubmit={run} />
+      )}
+      {dialog?.type === 'refund' && (
+        <ReasonModal
+          title="Refund an order"
+          description="Enter the ledger reference of the purchase (e.g. checkout:<uuid>). The SeCoin returns to the buyer."
+          submitLabel="Refund"
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onSubmit={(reason, reference) => run({ action: 'refund', reference, reason }, 'Refund recorded.')}
+          needsReference
+        />
+      )}
     </section>
+  );
+}
+
+function SetPriceModal({ product, busy, onClose, onSubmit }) {
+  const [price, setPrice] = useState(product.secoin_price ?? '');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = (event) => {
+    event.preventDefault();
+    setError('');
+    if (price !== '' && (!Number.isInteger(Number(price)) || Number(price) < 1 || Number(price) > 100000)) {
+      return setError('Price must be a whole number between 1 and 100000, or empty to hide the product.');
+    }
+    if (reason.trim().length < 5) return setError('Write a reason of at least 5 characters.');
+    onSubmit({
+      action: 'set_price',
+      product_id: product.id,
+      secoin_price: price === '' ? null : Number(price),
+      reason: reason.trim(),
+    }, 'SeCoin price updated.');
+    return undefined;
+  };
+
+  return (
+    <Modal title={`Price · ${product.name}`} onClose={onClose} id="set-price">
+      <form className="form" onSubmit={submit} noValidate>
+        <label className="field-label">
+          SeCoin price
+          <input className="field" type="number" min={1} max={100000} value={price} onChange={(event) => setPrice(event.target.value)} />
+          <span className="field-hint">Leave empty to stop selling this pack.</span>
+        </label>
+        <ReasonField value={reason} onChange={setReason} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn--quiet btn--sm" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn--solid btn--sm" disabled={busy}>{busy ? 'Saving…' : 'Save price'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AdjustModal({ busy, onClose, onSubmit }) {
+  const [userId, setUserId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [doneOnce, setDoneOnce] = useState(false);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId.trim())) {
+      return setError('Paste the full user UUID from the ledger or your support ticket.');
+    }
+    if (!Number.isInteger(Number(amount)) || Number(amount) === 0 || Math.abs(Number(amount)) > 100000) {
+      return setError('Amount must be a non-zero whole number up to 100000.');
+    }
+    if (reason.trim().length < 5) return setError('Write a reason of at least 5 characters.');
+    if (doneOnce) return setError('This adjustment was submitted. Close and reopen to start a new one.');
+    const ok = await onSubmit({
+      action: 'adjust_balance',
+      user_id: userId.trim(),
+      amount: Number(amount),
+      reason: reason.trim(),
+    }, 'Balance adjusted.');
+    if (ok) setDoneOnce(true);
+    return undefined;
+  };
+
+  return (
+    <Modal title="Adjust a balance" onClose={onClose} id="adjust">
+      <form className="form" onSubmit={submit} noValidate>
+        <label className="field-label">
+          User ID (UUID)
+          <input className="field mono" value={userId} onChange={(event) => setUserId(event.target.value)} spellCheck={false} autoComplete="off" />
+        </label>
+        <label className="field-label">
+          Amount in SeCoin (use - to deduct)
+          <input className="field" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </label>
+        <ReasonField value={reason} onChange={setReason} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn--quiet btn--sm" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn--solid btn--sm" disabled={busy}>{busy ? 'Saving…' : 'Apply adjustment'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ReasonModal({ title, description, submitLabel, needsReference = false, danger = false, busy, onClose, onSubmit }) {
+  const [reason, setReason] = useState('');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = (event) => {
+    event.preventDefault();
+    setError('');
+    if (reason.trim().length < 5) return setError('Write a reason of at least 5 characters.');
+    if (needsReference && !reference.trim()) return setError('Enter the ledger reference.');
+    onSubmit(reason.trim(), reference.trim());
+    return undefined;
+  };
+
+  return (
+    <Modal title={title} onClose={onClose} id="reason">
+      <p style={{ margin: 0, fontSize: 14 }}>{description}</p>
+      <form className="form" onSubmit={submit} noValidate>
+        {needsReference && (
+          <label className="field-label">
+            Reference
+            <input className="field mono" value={reference} onChange={(event) => setReference(event.target.value)} placeholder="checkout:…" autoComplete="off" />
+          </label>
+        )}
+        <ReasonField value={reason} onChange={setReason} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn--quiet btn--sm" onClick={onClose}>Cancel</button>
+          <button type="submit" className={`btn btn--sm ${danger ? 'btn--danger' : 'btn--solid'}`} disabled={busy}>
+            {busy ? 'Working…' : submitLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

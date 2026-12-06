@@ -1,76 +1,129 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { MIN_PASSWORD, validatePassword, passwordStrength, STRENGTH_LABELS } from '../lib/rules.js';
 import { supabase } from '../lib/supabase.js';
-import { MIN_PASSWORD, passwordScore, STRENGTH_LABELS } from '../lib/authRules.js';
+import GlassPanel from '../components/GlassPanel.jsx';
 
 export default function ResetPassword() {
-  const { updatePassword } = useAuth();
+  const { updatePassword, refreshProfile } = useAuth();
   const navigate = useNavigate();
-  const [status, setStatus] = useState('checking'); // checking | ready | invalid | done
-  const [pw, setPw] = useState('');
+  const [params] = useSearchParams();
+  const [ready, setReady] = useState(false);
+  const [hasSession, setHasSession] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (alive) setStatus(data.session ? 'ready' : 'invalid');
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY' && alive) setStatus('ready');
-    });
-    return () => { alive = false; sub.subscription.unsubscribe(); };
-  }, []);
+    const urlError = params.get('error_description') || params.get('error');
+    if (urlError) {
+      setLinkError('This reset link is invalid or has already been used.');
+      setReady(true);
+      return undefined;
+    }
 
-  const onSubmit = async (e) => {
-    e.preventDefault();
+    const code = params.get('code');
+    const finish = async () => {
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError && alive) {
+          setLinkError('This reset link has expired or was already used.');
+          setReady(true);
+          return;
+        }
+      }
+      const { data } = await supabase.auth.getSession();
+      if (!alive) return;
+      // A recovery link always produces a session; without one the link is stale.
+      setHasSession(Boolean(data.session));
+      if (!data.session) setLinkError('This reset link is invalid, expired, or was already used.');
+      setReady(true);
+    };
+    finish();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' || session) {
+        setHasSession(true);
+        setLinkError('');
+        setReady(true);
+      }
+    });
+    return () => {
+      alive = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [params]);
+
+  const onSubmit = async (event) => {
+    event.preventDefault();
     setError('');
-    if (pw.length < MIN_PASSWORD) return setError(`Password minimal ${MIN_PASSWORD} karakter.`);
-    if (pw !== confirm) return setError('Konfirmasi password tidak sama.');
+    const problem = validatePassword(password);
+    if (problem) return setError(problem);
+    if (password !== confirm) return setError('Passwords do not match.');
+
     setBusy(true);
-    const { error: err } = await updatePassword(pw);
+    const { error: updateError } = await updatePassword(password);
+    if (updateError) {
+      setBusy(false);
+      setError('The password could not be saved. The link may have expired — request a new one.');
+      return undefined;
+    }
+    try {
+      await supabase.rpc('account_note', { p_action: 'account.password_reset_completed' });
+    } catch { /* audit is best effort */ }
+    await refreshProfile?.();
     setBusy(false);
-    if (err) return setError('Password belum bisa diubah. Minta tautan baru lalu coba lagi.');
-    setStatus('done');
-    setTimeout(() => navigate('/katalog', { replace: true }), 1200);
+    navigate('/sign-in?notice=password_reset', { replace: true });
+    return undefined;
   };
 
-  const score = passwordScore(pw);
-  const field = 'font-[inherit] min-h-11 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base font-normal text-[var(--fg)]';
+  const strength = passwordStrength(password);
 
   return (
-    <section className="mx-auto grid max-w-md place-items-center px-4 py-12">
-      <div className="grid w-full gap-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 sm:p-8">
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Password baru</p>
-        <h1 className="display text-[44px]">Atur password</h1>
-
-        {status === 'checking' && <p className="text-[var(--muted)]">Memeriksa tautan…</p>}
-        {status === 'invalid' && (
-          <>
-            <p role="alert" className="text-[var(--accent)]">Tautan tidak valid atau sudah kedaluwarsa.</p>
-            <Link to="/lupa-password" className="font-bold underline">Minta tautan baru</Link>
-          </>
-        )}
-        {status === 'done' && <p role="status" className="text-base">Password sudah diubah. Mengalihkan…</p>}
-        {status === 'ready' && (
-          <form onSubmit={onSubmit} noValidate className="grid gap-5">
-            <label htmlFor="pw" className="grid gap-1.5 text-sm font-bold">
-              Password baru (minimal {MIN_PASSWORD} karakter)
-              <input id="pw" type="password" autoComplete="new-password" enterKeyHint="next" value={pw} onChange={(e) => setPw(e.target.value)} className={field} />
-              {pw && <span className="text-xs font-normal text-[var(--muted)]">Kekuatan: {STRENGTH_LABELS[score]}</span>}
-            </label>
-            <label htmlFor="pw2" className="grid gap-1.5 text-sm font-bold">
-              Ulangi password
-              <input id="pw2" type="password" autoComplete="new-password" enterKeyHint="go" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} />
-            </label>
-            {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
-            <button type="submit" disabled={busy} className="min-h-12 rounded-full bg-[var(--fg)] px-6 font-bold text-[var(--bg)] disabled:opacity-70">
-              {busy ? 'Menyimpan…' : 'Simpan password'}
-            </button>
-          </form>
-        )}
+    <section className="container section">
+      <div className="auth-wrap">
+        <GlassPanel className="auth-card">
+          <p className="eyebrow">New password</p>
+          <h1>Choose a new password</h1>
+          {!ready ? (
+            <p className="muted" style={{ margin: 0 }}>Checking your reset link…</p>
+          ) : !hasSession ? (
+            <>
+              <p className="error" style={{ margin: 0 }}>{linkError || 'This reset link is invalid or has expired.'}</p>
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                Reset links work once and expire after an hour. Requesting a new one invalidates the old link.
+              </p>
+              <Link to="/forgot-password" className="btn btn--solid">Request a new link</Link>
+              <Link to="/sign-in" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>Back to sign in</Link>
+            </>
+          ) : (
+            <form className="form" onSubmit={onSubmit} noValidate>
+              <label className="field-label">
+                New password (min {MIN_PASSWORD})
+                <input className="field" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              </label>
+              <div className="strength" aria-hidden="true">
+                {[0, 1, 2, 3].map((index) => (
+                  <span key={index} className={index < strength ? `on${strength <= 1 ? ' weak' : ''}` : ''} />
+                ))}
+              </div>
+              <span className="field-hint" aria-live="polite">Strength: {STRENGTH_LABELS[strength]}</span>
+              <label className="field-label">
+                Repeat password
+                <input className="field" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+              </label>
+              {error && <p className="error" role="alert">{error}</p>}
+              <button type="submit" className="btn btn--solid" disabled={busy} aria-busy={busy}>
+                {busy ? 'Saving…' : 'Save password'}
+              </button>
+              <Link to="/forgot-password" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>Link expired? Request a new one</Link>
+            </form>
+          )}
+        </GlassPanel>
       </div>
     </section>
   );
