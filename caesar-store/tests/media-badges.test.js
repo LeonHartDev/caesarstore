@@ -11,8 +11,14 @@ test('mediaUrl keeps local and Supabase assets', () => {
   );
 });
 
-test('mediaUrl drops unreliable legacy hosts and empty values', () => {
-  assert.equal(mediaUrl('https://files.catbox.moe/lq81sg.jpg', '/developer-pfp.jpg'), '/developer-pfp.jpg');
+test('mediaUrl keeps the legacy Catbox banner/audio hosts working', () => {
+  assert.equal(mediaUrl('https://files.catbox.moe/nuye8z.jpg', '/developer-banner.jpg'), 'https://files.catbox.moe/nuye8z.jpg');
+  assert.equal(mediaUrl('https://files.catbox.moe/w0rdfp.jpg', '/developer-banner.jpg'), 'https://files.catbox.moe/w0rdfp.jpg');
+  assert.equal(mediaUrl('https://files.catbox.moe/2n0h0t.wav', ''), 'https://files.catbox.moe/2n0h0t.wav');
+});
+
+test('mediaUrl rejects blocked hosts and invalid values', () => {
+  assert.equal(mediaUrl('https://chatgpt.com/c/abc', '/fallback.jpg'), '/fallback.jpg');
   assert.equal(mediaUrl('', '/fallback.jpg'), '/fallback.jpg');
   assert.equal(mediaUrl(null, '/fallback.jpg'), '/fallback.jpg');
   assert.equal(mediaUrl('javascript:alert(1)', '/fallback.jpg'), '/fallback.jpg');
