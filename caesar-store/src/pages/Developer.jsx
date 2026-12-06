@@ -3,7 +3,7 @@ import { motion, useScroll, useTransform } from 'framer-motion';
 import { supabase } from '../lib/supabase.js';
 import GlassPanel from '../components/GlassPanel.jsx';
 import { BadgeList } from '../components/Badge.jsx';
-import { mediaUrl, onImageError } from '../lib/media.js';
+import { developerBanner, mediaUrl, onImageError } from '../lib/media.js';
 import { normalizeBadges } from '../lib/badges.js';
 import { WHATSAPP_NUMBER } from '../config/contact.js';
 
@@ -13,7 +13,9 @@ const FALLBACK = {
     role: 'Developer & Owner',
     bio: 'the strongest never came with a joy',
     avatar_url: '/developer-pfp.jpg',
-    banner_url: '/developer-banner.jpg',
+    // Banner awal (Catbox). Bisa diganti lewat site_settings atau
+    // VITE_DEVELOPER_BANNER_URL tanpa mengubah kode.
+    banner_url: 'https://files.catbox.moe/nuye8z.jpg',
     tech_stack: ['React', 'Vite', 'Tailwind CSS', 'Supabase', 'Vercel'],
     badges: [
       { id: 'developer', label: 'Developer', tone: 'accent' },
@@ -64,7 +66,7 @@ export default function Developer() {
           ...next.developer,
           name: owner.display_name || next.developer.name,
           avatar_url: owner.avatar_url || next.developer.avatar_url,
-          banner_url: owner.banner_url || next.developer.banner_url,
+          banner_url: owner.banner_url || '',
           badges: normalizeBadges(owner.badges),
         };
       }
@@ -75,7 +77,7 @@ export default function Developer() {
 
   const dev = data.developer;
   const social = data.social;
-  const banner = mediaUrl(dev.banner_url, FALLBACK.developer.banner_url);
+  const banner = developerBanner(dev.banner_url, FALLBACK.developer.banner_url);
   const avatar = mediaUrl(dev.avatar_url, FALLBACK.developer.avatar_url);
   const badges = normalizeBadges(dev.badges?.length ? dev.badges : FALLBACK.developer.badges);
   const stack = Array.isArray(dev.tech_stack) && dev.tech_stack.length ? dev.tech_stack : FALLBACK.developer.tech_stack;
@@ -91,7 +93,7 @@ export default function Developer() {
     <>
       <div ref={ref} className="dev-banner">
         <motion.div style={{ y, height: '100%' }}>
-          <img src={banner} alt={`Banner ${dev.name || 'developer'} Caêsâr`} onError={onImageError(FALLBACK.developer.banner_url)} />
+          <img src={banner} alt={`Banner ${dev.name || 'developer'} Caêsâr`} referrerPolicy="no-referrer" onError={onImageError(FALLBACK.developer.banner_url)} />
         </motion.div>
         <div className="hero-overlay" style={{ background: 'var(--hero-overlay)' }} />
         <span className="vertical" style={{ position: 'absolute', left: 16, bottom: 24 }} aria-hidden="true">Caêsâr — Developer</span>
@@ -108,7 +110,7 @@ export default function Developer() {
 
         <GlassPanel as="div" className="dev-card" style={{ overflow: 'hidden', display: 'grid', maxWidth: 560 }}>
           <div className="dev-card-banner">
-            <img src={banner} alt="" loading="lazy" onError={onImageError(FALLBACK.developer.banner_url)} />
+            <img src={banner} alt="" loading="lazy" referrerPolicy="no-referrer" onError={onImageError(FALLBACK.developer.banner_url)} />
           </div>
           <div style={{ padding: 24, display: 'grid', gap: 16 }}>
             <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
