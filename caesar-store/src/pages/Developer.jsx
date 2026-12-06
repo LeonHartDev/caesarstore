@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import Panel from '../components/Panel.jsx';
 import { BadgeList } from '../components/Badge.jsx';
-import { developerBanner, onImageError } from '../lib/media.js';
+import { developerBanner, mediaUrl, onImageError } from '../lib/media.js';
 import { normalizeBadges } from '../lib/badges.js';
 import { waLink } from '../config/contact.js';
 
@@ -13,6 +13,8 @@ const FALLBACK = {
     role: 'Developer & Owner',
     bio: 'the strongest never came with a joy',
     avatar_url: '/developer-pfp.jpg',
+    // Banner awal (Catbox). Bisa diganti lewat site_settings atau
+    // VITE_DEVELOPER_BANNER_URL tanpa mengubah kode.
     banner_url: 'https://files.catbox.moe/nuye8z.jpg',
     tech_stack: ['React', 'Vite', 'Tailwind CSS', 'Supabase', 'Vercel'],
     badges: [
@@ -64,7 +66,7 @@ export default function Developer() {
           ...next.developer,
           name: owner.display_name || next.developer.name,
           avatar_url: owner.avatar_url || next.developer.avatar_url,
-          banner_url: owner.banner_url || next.developer.banner_url,
+          banner_url: owner.banner_url || '',
           badges: normalizeBadges(owner.badges),
         };
       }
@@ -76,10 +78,10 @@ export default function Developer() {
 
   const dev = data.developer;
   const social = data.social;
+  const banner = developerBanner(dev.banner_url, FALLBACK.developer.banner_url);
+  const avatar = mediaUrl(dev.avatar_url, FALLBACK.developer.avatar_url);
   const badges = normalizeBadges(dev.badges?.length ? dev.badges : FALLBACK.developer.badges);
   const stack = Array.isArray(dev.tech_stack) && dev.tech_stack.length ? dev.tech_stack : FALLBACK.developer.tech_stack;
-  const banner = developerBanner(dev.banner_url, FALLBACK.developer.banner_url);
-  const avatar = dev.avatar_url || FALLBACK.developer.avatar_url;
   const links = [
     social.instagram && { label: 'Instagram', href: social.instagram },
     social.x && { label: 'X', href: social.x },
