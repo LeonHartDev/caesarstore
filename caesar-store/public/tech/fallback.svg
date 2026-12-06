@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Teknologi">
+  <rect x="7" y="7" width="34" height="34" rx="8" fill="none" stroke="currentColor" stroke-width="2.4"/>
+  <path d="M18 18h12M18 24h12M18 30h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

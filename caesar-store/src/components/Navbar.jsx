@@ -7,6 +7,8 @@ import MusicPlayer from './MusicPlayer.jsx';
 import AccountAccess from './AccountAccess.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
+import { fetchUserBadges } from '../lib/badges.js';
+import { Badge } from './Badge.jsx';
 
 const LINKS = [
   { to: '/', label: 'Beranda' },
@@ -28,10 +30,12 @@ const Icon = ({ d }) => (
 export default function Navbar() {
   const { user, isAdmin, signOut } = useAuth();
   const [avatar, setAvatar] = useState(null);
+  const [topBadge, setTopBadge] = useState(null);
   useEffect(() => {
     let live = true;
-    if (!user) { setAvatar(null); return undefined; }
+    if (!user) { setAvatar(null); setTopBadge(null); return undefined; }
     supabase.from("profiles").select("avatar_url").eq("id", user.id).maybeSingle().then(({ data }) => { if (live) setAvatar(data?.avatar_url || null); });
+    fetchUserBadges(supabase, user.id).then((rows) => { if (live) setTopBadge(rows[0] || null); });
     return () => { live = false; };
   }, [user]);
   const navigate = useNavigate();
@@ -108,7 +112,7 @@ export default function Navbar() {
     <>
       {isAdmin && <Link to="/admin" className="btn-ghost btn-compact">Admin</Link>}
       <details className="account-menu">
-        <summary className="btn-ghost btn-compact">{avatar ? <img src={avatar} className="account-avatar-small" alt="" /> : '◉'} Akun</summary>
+        <summary className="btn-ghost btn-compact">{avatar ? <img src={avatar} className="account-avatar-small" alt="" /> : '◉'} Akun{topBadge && <Badge id={topBadge.id} label={topBadge.label} tone={topBadge.tone} className="badge-nav" />}</summary>
         <div className="account-menu-list"><Link to="/akun">Akun saya</Link><Link to="/akun?tab=pesanan">Pesanan saya</Link><button type="button" onClick={onSignOut}>Keluar</button></div>
       </details>
     </>
