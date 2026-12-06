@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import Panel from '../components/Panel.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
 import { KNOWN_BADGES, normalizeBadges } from '../lib/badges.js';
@@ -35,7 +36,7 @@ export default function AdminBadges() {
 
   if (ready && !user) return <Navigate to="/login" replace />;
   if (ready && !isAdmin) {
-    return <section className="mx-auto max-w-3xl px-4 py-12"><p role="alert" className="text-[var(--accent)]">Halaman ini khusus admin.</p></section>;
+    return <section className="section container"><p role="alert" className="error">Halaman ini khusus admin.</p></section>;
   }
 
   async function grant(e) {
@@ -58,56 +59,55 @@ export default function AdminBadges() {
     load();
   }
 
-  const field = 'min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base text-[var(--fg)]';
+  const field = 'field';
 
   return (
-    <section className="mx-auto grid max-w-3xl gap-8 px-4 py-10 sm:px-6">
-      <div className="grid gap-2">
-        <Link to="/admin" className="text-sm underline">← Kembali ke panel admin</Link>
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Panel admin</p>
-        <h1 className="display text-[44px]">Badge</h1>
-        <p className="text-sm text-[var(--muted)]">Badge tampil di profil, halaman akun, dan navbar. Setiap perubahan dicatat di log admin.</p>
+    <section className="section container stack-lg">
+      <div className="stack-sm">
+        <p className="meta">Panel admin · <Link to="/admin" className="link-target underline">Kembali ke produk</Link></p>
+        <h1 className="display page-title">Badge</h1>
+        <p className="muted">Badge tampil di profil, halaman akun, dan navbar. Setiap perubahan dicatat di log admin.</p>
       </div>
 
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
+      {notice && <p role="status" className="account-message">{notice}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
 
-      <ul className="grid gap-3">
+      <ul className="stack-sm">
         {rows.map((row) => (
-          <li key={row.user_id} className="grid gap-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-4">
-            <div className="min-w-0">
-              <p className="break-all font-bold">{row.email}</p>
-              <p className="text-xs text-[var(--muted)]">{row.display_name ? `${row.display_name} · ` : ''}{row.username ? `@${row.username}` : 'tanpa username'}</p>
+          <li key={row.user_id} className="admin-row">
+            <div className="admin-row-main">
+              <p className="admin-row-title">{row.email}</p>
+              <p className="meta">{row.display_name ? `${row.display_name} · ` : ''}{row.username ? `@${row.username}` : 'tanpa username'}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="admin-row-actions">
               {row.badges.map((b) => (
-                <span key={b.id} className="inline-flex items-center gap-2">
+                <span key={b.id} className="badge-manage">
                   <Badge id={b.id} label={b.label} tone={b.tone} />
-                  <button type="button" disabled={busy} onClick={() => revoke(row, b.id)} className="min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold disabled:opacity-50" aria-label={`Cabut badge ${b.label} dari ${row.email}`}>Cabut</button>
+                  <button type="button" disabled={busy} onClick={() => revoke(row, b.id)} className="btn-ghost btn-compact" aria-label={`Cabut badge ${b.label} dari ${row.email}`}>Cabut</button>
                 </span>
               ))}
             </div>
           </li>
         ))}
-        {rows.length === 0 && <li className="text-sm text-[var(--muted)]">Belum ada badge yang diberikan.</li>}
+        {rows.length === 0 && <li className="muted">Belum ada badge yang diberikan.</li>}
       </ul>
 
-      <form onSubmit={grant} className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5">
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Beri badge</p>
-        <label htmlFor="badge-email" className="grid gap-1.5 text-sm font-bold">
+      <Panel as="form" onSubmit={grant} className="account-panel account-form">
+        <p className="meta">Beri badge</p>
+        <label htmlFor="badge-email">
           Email yang sudah terdaftar dan dikonfirmasi
           <input id="badge-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} className={field} required />
         </label>
-        <label htmlFor="badge-kind" className="grid gap-1.5 text-sm font-bold">
+        <label htmlFor="badge-kind">
           Badge
           <select id="badge-kind" value={badge} onChange={(e) => setBadge(e.target.value)} className={field}>
             {KNOWN_BADGES.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
         </label>
-        <button type="submit" disabled={busy || !email.trim()} className="min-h-12 rounded-full bg-[var(--fg)] px-6 font-bold text-[var(--bg)] disabled:opacity-70">
+        <button type="submit" className="btn-solid" disabled={busy || !email.trim()}>
           {busy ? 'Menyimpan…' : 'Beri badge'}
         </button>
-      </form>
+      </Panel>
     </section>
   );
 }

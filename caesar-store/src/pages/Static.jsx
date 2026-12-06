@@ -11,12 +11,12 @@ const CONTENT = {
     ],
   },
   privacy: {
-    title: 'Privacy Policy',
+    title: 'Kebijakan Privasi',
     body: [
-      'Caêsâr uses your account email and profile information to provide account access and support. You can update your profile in the account editor.',
-      'Purchase records are used to manage orders and provide support. We use Supabase for account and database services and Vercel to host this website.',
-      'If you contact us on WhatsApp, information you send is handled through WhatsApp. Please do not send passwords or other sensitive credentials in chat.',
-      'To ask about your data or request help with your account, contact us through the Contact page. Order records may need to be retained for bookkeeping.',
+      'Caêsâr menggunakan email akun dan informasi profil kamu untuk memberi akses ke akun serta membantu jika ada masalah. Data profil bisa kamu ubah di halaman Profil.',
+      'Catatan pembelian dipakai untuk mengelola pesanan dan memberi bantuan. Kami memakai Supabase untuk layanan akun dan basis data, serta Vercel untuk meng-host situs ini.',
+      'Jika kamu menghubungi kami lewat WhatsApp, informasi yang kamu kirim diproses melalui WhatsApp. Jangan mengirim password atau data sensitif lain di chat.',
+      'Untuk bertanya tentang data kamu atau meminta bantuan terkait akun, hubungi kami lewat halaman Kontak. Catatan pesanan mungkin perlu disimpan untuk pembukuan.',
     ],
   },
   kontak: {
@@ -29,18 +29,16 @@ export default function Static({ kind }) {
   const c = CONTENT[kind];
   return (
     <section className="section container">
-      <p className="meta">Caêsâr</p>
-      <h1 className="display" style={{ fontSize: 'clamp(48px, 8vw, 110px)' }}>{c.title}</h1>
-      <div className="section-rule" aria-hidden="true" />
-      <div style={{ display: 'grid', gap: 14, maxWidth: '62ch' }}>
-        {c.body.map((p, i) => <p key={i} style={{ margin: 0 }}>{p}</p>)}
+      <h1 className="display page-title">{c.title}</h1>
+      <div className="prose">
+        {c.body.map((p, i) => <p key={i}>{p}</p>)}
       </div>
-      {kind === 'kontak' && (
-        <p style={{ marginTop: 24 }}>
+      <div className="static-actions">
+        {kind === 'kontak' && (
           <a className="btn-solid" href={waLink('Halo Caêsâr, saya ingin bertanya.')} rel="noopener noreferrer">Chat WhatsApp</a>
-        </p>
-      )}
-      <p style={{ marginTop: 32 }}><Link to="/katalog">Lihat katalog</Link></p>
+        )}
+        <Link to="/katalog" className="text-link">Lihat katalog</Link>
+      </div>
     </section>
   );
 }
