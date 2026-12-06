@@ -4,9 +4,21 @@
 // POST /admin-actions { action: 'set_price' | 'adjust_balance' | 'confirm_topup' |
 //                       'refund' | 'set_order_status' | 'dashboard' }
 
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 import {
-  bearer, cors, identityHash, json, methodGuard, requireUser, serviceClient,
+  bearer, cors, env, identityHash, json, methodGuard, requireUser, serviceClient,
 } from '../_shared/http.ts';
+
+// RPCs check auth.uid(), which is only set when the caller's JWT is attached.
+// The service client is used for auth lookups and audit writes; every RPC that
+// asserts admin rights runs as the caller, so a stolen service key is not enough
+// and a forged client-side "isAdmin" flag never helps.
+function asUser(authHeader: string) {
+  return createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: authHeader } },
+  });
+}
 
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin');
@@ -19,7 +31,8 @@ Deno.serve(async (req) => {
   }
 
   const admin = serviceClient();
-  const { user, error: authError } = await requireUser(admin, bearer(req));
+  const authHeader = bearer(req);
+  const { user, error: authError } = await requireUser(admin, authHeader);
   if (!user) return json({ error: authError }, 401);
 
   const { data: role, error: roleError } = await admin
@@ -39,7 +52,8 @@ Deno.serve(async (req) => {
 
   const action = String(payload?.action ?? '');
   const ipHash = identityHash(req);
-  const rpc = (fn, args) => admin.rpc(fn, args);
+  const caller = asUser(authHeader);
+  const rpc = (fn, args) => caller.rpc(fn, args);
 
   let result;
   if (action === 'set_price') {

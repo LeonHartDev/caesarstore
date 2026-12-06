@@ -43,10 +43,16 @@ function render(event) {
       html: '<h1>Password changed</h1><p>If this wasn\'t you, reset your password and contact support immediately.</p>',
     };
   }
+  if (event.kind === 'email_changed') {
+    return {
+      subject: 'Your Caêsâr email was changed',
+      html: '<h1>Email changed</h1><p>The address on your account was changed. If this was not you, contact support immediately.</p>',
+    };
+  }
   if (event.kind === 'account_deleted') {
     return {
-      subject: 'Your Caêsâr account was deleted',
-      html: '<h1>Account deleted</h1><p>Your personal data has been removed. Ledger records are retained for accounting.</p>',
+      subject: 'Your Caêsâr account was closed',
+      html: '<h1>Account closed</h1><p>Your account and personal data have been deleted. Financial records are kept anonymously for accounting.</p>',
     };
   }
   return null;

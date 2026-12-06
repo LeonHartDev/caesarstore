@@ -4,3 +4,6 @@ dist
 .env.*
 !.env.example
 supabase/.deploy/
+
+# Phase 3 browser evidence (screenshots + results.json) is generated, not source.
+artifacts/

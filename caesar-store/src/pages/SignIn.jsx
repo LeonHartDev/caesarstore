@@ -23,8 +23,10 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (ready && user) navigate(next.startsWith('/') ? next : '/account', { replace: true });
-  }, [ready, user, navigate, next]);
+    // Only redirect people who arrived already signed in. After a successful
+    // submit the handler below navigates, so this must not race it.
+    if (ready && user && !busy) navigate(next.startsWith('/') ? next : '/account', { replace: true });
+  }, [ready, user, navigate, next, busy]);
 
   // Supabase appends ?error=link_expired / ?notice=... to redirect links.
   useEffect(() => {
@@ -57,6 +59,8 @@ export default function SignIn() {
     }
 
     setBusy(true);
+    // Defer so React commits busy=true before the auth event can re-render.
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
     if (needsCaptcha && CAPTCHA_ENABLED) {
       try {
         await verifyCaptchaToken(captchaToken, 'login');

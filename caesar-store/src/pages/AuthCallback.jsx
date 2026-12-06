@@ -23,6 +23,17 @@ export default function AuthCallback() {
         return;
       }
 
+      // Links from the send-email hook carry a token hash instead of a PKCE code.
+      const tokenHash = params.get('token_hash');
+      if (tokenHash) {
+        const type = params.get('type') || 'signup';
+        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+        if (error && alive) {
+          setProblem('This link has expired or was already used. Request a new email from your account.');
+          return;
+        }
+      }
+
       const code = params.get('code');
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code);

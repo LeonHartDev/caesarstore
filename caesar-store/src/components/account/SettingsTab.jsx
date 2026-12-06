@@ -14,7 +14,7 @@ import ThemeToggle from '../ThemeToggle.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 
 export default function SettingsTab() {
-  const { user, profile, displayName, emailVerified, updateProfile, updateEmail, locale } = useAuth();
+  const { user, profile, displayName, emailVerified, updateProfile, updateEmail, refreshProfile, locale } = useAuth();
   const { refresh: refreshAccount } = useAccount();
   const { theme, toggle } = useTheme();
   const t = useT();
@@ -116,6 +116,8 @@ export default function SettingsTab() {
       show('Avatar upload failed.', 'error');
       return;
     }
+    // The navbar avatar reads the shared profile, so refresh it in place.
+    await refreshProfile();
     show('Avatar updated.');
   };
 
@@ -123,6 +125,7 @@ export default function SettingsTab() {
     setUploading(true);
     await removeAvatar(user.id, profile?.avatar_url);
     setUploading(false);
+    await refreshProfile();
     show('Avatar removed.');
   };
 
