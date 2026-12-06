@@ -1,12 +1,12 @@
-import AdminSeCoin from '../components/AdminSeCoin.jsx';
-import { SECOIN_ENABLED } from '../config/secoin.js';
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import AdminSeCoin from '../components/AdminSeCoin.jsx';
+import Panel from '../components/Panel.jsx';
+import { SECOIN_ENABLED } from '../config/secoin.js';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import GlassPanel from '../components/GlassPanel.jsx';
 import { rupiah, AI_MODELS } from '../config/contact.js';
+import { useDialog } from '../lib/useDialog.js';
 
 const CATEGORIES = ['copywriting', 'desain', 'coding', 'riset', 'produktivitas'];
 const EMPTY = { name: '', slug: '', category: 'copywriting', price: '', secoin_price: '', description: '', preview_text: '', rating: '0', image_url: '', ai_models: [] };
@@ -17,7 +17,7 @@ function validate(f) {
   if (!/^[a-z0-9-]{3,80}$/.test(f.slug)) e.slug = 'Slug: huruf kecil, angka, tanda hubung (3–80).';
   if (!CATEGORIES.includes(f.category)) e.category = 'Kategori tidak valid.';
   if (!/^\d+$/.test(String(f.price))) e.price = 'Harga harus bilangan bulat, tidak negatif.';
-  if (f.secoin_price && (!/^\d+$/.test(String(f.secoin_price)) || (Number(f.secoin_price) < 1 || Number(f.secoin_price) > 100000))) e.secoin_price = 'SeCoin price must be a positive integer.';
+  if (f.secoin_price && (!/^\d+$/.test(String(f.secoin_price)) || (Number(f.secoin_price) < 1 || Number(f.secoin_price) > 100000))) e.secoin_price = 'Harga SeCoin harus bilangan bulat positif.';
   if (f.description.length > 2000) e.description = 'Maksimal 2000 karakter.';
   if (f.preview_text.length > 4000) e.preview_text = 'Maksimal 4000 karakter.';
   const r = Number(f.rating);
@@ -30,47 +30,110 @@ function validate(f) {
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 
+function SeCoinPriceDialog({ product, onCancel, onSave, busy, error }) {
+  const ref = useRef(null);
+  const priceRef = useRef(null);
+  const [price, setPrice] = useState(product.secoin_price == null ? '' : String(product.secoin_price));
+  const [reason, setReason] = useState('');
+  useDialog(ref, onCancel, priceRef);
+  return (
+    <div className="modal-backdrop">
+      <Panel ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby="secoin-price-title">
+        <h2 id="secoin-price-title" className="display text-[28px]">Harga SeCoin</h2>
+        <p className="text-sm muted">{product.name}. Isi 1 sampai 100000, atau kosongkan untuk menonaktifkan SeCoin di produk ini.</p>
+        <label htmlFor="secoin-price" className="field-label">
+          Harga SeCoin
+          <input ref={priceRef} id="secoin-price" className="field" type="number" min="1" max="100000" step="1" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </label>
+        <label htmlFor="secoin-reason" className="field-label">
+          Alasan perubahan (minimal 5 karakter)
+          <input id="secoin-reason" className="field" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn-ghost" onClick={onCancel}>Batal</button>
+          <button type="button" className="btn-solid" disabled={busy} onClick={() => onSave(price.trim(), reason)}>{busy ? 'Menyimpan…' : 'Simpan harga'}</button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function DeleteDialog({ name, onCancel, onConfirm }) {
+  const ref = useRef(null);
+  const cancelRef = useRef(null);
+  useDialog(ref, onCancel, cancelRef);
+  return (
+    <div className="modal-backdrop">
+      <Panel ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby="del-title">
+        <h2 id="del-title" className="display text-[28px]">Hapus produk?</h2>
+        <p className="muted">{name} akan dihapus permanen.</p>
+        <div className="modal-actions">
+          <button ref={cancelRef} className="btn-ghost" type="button" onClick={onCancel}>Batal</button>
+          <button className="btn-accent" type="button" onClick={onConfirm}>Hapus</button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, isAdmin, ready } = useAuth();
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(null);
   const [form, setForm] = useState(EMPTY);
+  const [slugEdited, setSlugEdited] = useState(false); // slug ikut nama sampai pengguna mengeditnya sendiri
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
+  const [secoinTarget, setSecoinTarget] = useState(null);
+  const [secoinError, setSecoinError] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toastTimer = useRef(null);
 
-  const notify = (msg) => {
+  const notify = useCallback((msg) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2800);
-  };
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('products')
       .select('id,slug,name,category,price,rating,image_url,release_number,ai_models' + (SECOIN_ENABLED ? ',secoin_price' : ''))
       .order('release_number', { ascending: false });
-    if (error) setLoadError('Gagal memuat produk: ' + error.message);
-    else setProducts(data || []);
+    if (error) {
+      setLoadError('Gagal memuat produk: ' + error.message);
+      setProducts([]);
+    } else {
+      setProducts(data || []);
+      setLoadError('');
+    }
   }, []);
 
   useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
 
-  // Escape menutup dialog hapus
-  useEffect(() => {
-    if (!confirmId) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setConfirmId(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [confirmId]);
+  const closeConfirm = useCallback(() => setConfirmId(null), []);
+  const closeSeCoin = useCallback(() => { setSecoinTarget(null); setSecoinError(''); }, []);
 
-  if (ready && !user) return <Navigate to="/login" replace />;
-  if (ready && !isAdmin) {
-    return <section className="section container"><p className="error">Akun ini tidak punya akses admin.</p></section>;
+  if (!ready) return <section className="section container"><p className="muted" role="status">Memuat…</p></section>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!isAdmin) {
+    return (
+      <section className="section container stack-lg">
+        <h1 className="display page-title">Khusus admin</h1>
+        <p className="error" role="alert">Akun ini tidak punya akses admin.</p>
+        <Link to="/katalog" className="text-link">Kembali ke katalog</Link>
+      </section>
+    );
   }
 
   const update = (k) => (e) => {
     const v = e.target.value;
-    setForm((f) => ({ ...f, [k]: v, ...(k === 'name' && !f.slug ? { slug: slugify(v) } : {}) }));
+    if (k === 'slug') setSlugEdited(true);
+    setForm((f) => ({ ...f, [k]: v, ...(k === 'name' && !slugEdited ? { slug: slugify(v) } : {}) }));
   };
 
   const toggleModel = (m) => setForm((f) => ({
@@ -105,22 +168,27 @@ export default function Admin() {
     if (error) return notify('Gagal menambah produk: ' + error.message);
     await logActivity('product.create', data.id, { name: data.name });
     setForm(EMPTY);
+    setSlugEdited(false);
     setErrors({});
     notify('Produk ditambahkan.');
     load();
   };
 
-  const onSetSeCoinPrice = async (product) => {
-    const input = window.prompt('SeCoin price (1–100000), or leave empty to disable:', product.secoin_price ?? '');
-    if (input === null) return;
-    const trimmed = input.trim();
-    const price = trimmed === '' ? null : Number(trimmed);
-    if (trimmed !== '' && (!/^\d+$/.test(trimmed) || !Number.isInteger(price) || price < 1 || price > 100000)) return notify('Invalid SeCoin price.');
-    const reason = window.prompt('Reason for changing this price (at least 5 characters):');
-    if (!reason || reason.trim().length < 5 || reason.length > 500) return notify('A reason is required.');
-    const { error } = await supabase.rpc('secoin_admin_set_price', { p_product: product.id, p_price: price, p_reason: reason });
-    if (error) return notify('Could not update SeCoin price: ' + error.message);
-    notify('SeCoin price updated.');
+  const onSetSeCoinPrice = async (priceInput, reason) => {
+    const price = priceInput === '' ? null : Number(priceInput);
+    if (priceInput !== '' && (!/^\d+$/.test(priceInput) || price < 1 || price > 100000)) {
+      return setSecoinError('Harga SeCoin harus bilangan bulat antara 1 dan 100000.');
+    }
+    if (reason.trim().length < 5 || reason.length > 500) return setSecoinError('Tulis alasan perubahan minimal 5 karakter.');
+    setBusy(true);
+    const { error } = await supabase.rpc('secoin_admin_set_price', { p_product: secoinTarget.id, p_price: price, p_reason: reason });
+    setBusy(false);
+    if (error) {
+      console.error(error);
+      return setSecoinError('Harga SeCoin belum berubah. Coba lagi sebentar.');
+    }
+    closeSeCoin();
+    notify('Harga SeCoin diperbarui.');
     await load();
   };
 
@@ -134,44 +202,52 @@ export default function Admin() {
     load();
   };
 
+  const confirmTarget = products?.find((p) => p.id === confirmId);
+
   return (
-    <section className="section container" style={{ display: 'grid', gap: 40 }}>
+    <section className="section container stack-lg">
       <div>
-        <p className="meta">Panel admin · <Link to="/admin/akses" className="underline">Kelola admin</Link></p>
-        <h1 className="display" style={{ fontSize: 'clamp(40px, 6vw, 80px)' }}>Produk</h1>
+        <p className="meta">Panel admin · <Link to="/admin/akses" className="link-target underline">Kelola admin</Link></p>
+        <h1 className="display page-title">Produk</h1>
       </div>
 
-      {loadError && <p className="error">{loadError}</p>}
+      {loadError && <p className="error" role="alert">{loadError}</p>}
 
       <div>
-        <p className="meta table-hint" style={{ margin: '0 0 8px' }}>Geser tabel ke samping untuk melihat semua kolom.</p>
-        <div style={{ overflowX: 'auto' }}>
-        <table className="admin">
-          <thead>
-            <tr><th>Gambar</th><th>Nama</th><th>Kategori</th><th>Model AI</th><th>Harga</th><th>Rating</th><th>Aksi</th></tr>
-          </thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.id}>
-                <td data-label="Gambar">{p.image_url ? <img src={p.image_url} alt="" width={48} height={36} style={{ objectFit: 'cover' }} /> : <span className="meta">—</span>}</td>
-                <td data-label="Nama"><strong>{p.name}</strong></td>
-                <td data-label="Kategori">{p.category}</td>
-                <td data-label="Model AI">{(p.ai_models || []).join(', ') || '—'}</td>
-                <td data-label="Harga">{rupiah(p.price)}{SECOIN_ENABLED && <><br /><span>{p.secoin_price == null ? "SeCoin disabled" : `${p.secoin_price} SC`}</span></>}</td>
-                <td data-label="Rating">{Number(p.rating).toFixed(1)}</td>
-                <td data-label="Aksi">{SECOIN_ENABLED && <button type="button" className="btn-ghost" onClick={() => onSetSeCoinPrice(p)}>Set SeCoin price</button>}<button type="button" className="btn-ghost" style={{ padding: '6px 12px' }} onClick={() => setConfirmId(p.id)}>Hapus</button></td>
-              </tr>
-            ))}
-            {products.length === 0 && !loadError && (
-              <tr><td colSpan={7} className="muted">Belum ada produk. Tambahkan lewat form di bawah.</td></tr>
-            )}
-          </tbody>
-        </table>
+        <p className="meta table-hint">Geser tabel ke samping untuk melihat semua kolom.</p>
+        <div className="table-wrap">
+          <table className="admin">
+            <thead>
+              <tr><th>Gambar</th><th>Nama</th><th>Kategori</th><th>Model AI</th><th>Harga</th><th>Rating</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+              {products?.map((p) => (
+                <tr key={p.id}>
+                  <td data-label="Gambar">{p.image_url ? <img src={p.image_url} alt="" width={48} height={36} style={{ objectFit: 'cover' }} /> : <span className="meta">Tidak ada</span>}</td>
+                  <td data-label="Nama"><strong>{p.name}</strong></td>
+                  <td data-label="Kategori">{p.category}</td>
+                  <td data-label="Model AI">{(p.ai_models || []).join(', ') || 'Tidak ada'}</td>
+                  <td data-label="Harga">{rupiah(p.price)}{SECOIN_ENABLED && <><br /><span>{p.secoin_price == null ? 'SeCoin nonaktif' : `${p.secoin_price} SC`}</span></>}</td>
+                  <td data-label="Rating">{Number(p.rating).toFixed(1)}</td>
+                  <td data-label="Aksi">
+                    {SECOIN_ENABLED && <button type="button" className="btn-ghost btn-compact" onClick={() => { setSecoinTarget(p); setSecoinError(''); }}>Atur harga SeCoin</button>}
+                    <button type="button" className="btn-ghost btn-compact" onClick={() => setConfirmId(p.id)}>Hapus</button>
+                  </td>
+                </tr>
+              ))}
+              {products === null && !loadError && (
+                <tr><td colSpan={7} className="muted">Memuat produk…</td></tr>
+              )}
+              {products?.length === 0 && !loadError && (
+                <tr><td colSpan={7} className="muted">Belum ada produk. Tambahkan lewat form di bawah.</td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <GlassPanel as="form" onSubmit={onCreate} style={{ padding: 24, display: 'grid', gap: 16, maxWidth: 720 }} noValidate>
-        <p className="meta" style={{ margin: 0 }}>Tambah produk</p>
+      <Panel as="form" className="admin-form" onSubmit={onCreate} noValidate>
+        <p className="meta">Tambah produk</p>
         <label className="field-label">Nama<input className="field" value={form.name} onChange={update('name')} />{errors.name && <span className="error">{errors.name}</span>}</label>
         <label className="field-label">Slug<input className="field" value={form.slug} onChange={update('slug')} />{errors.slug && <span className="error">{errors.slug}</span>}</label>
         <label className="field-label">Kategori
@@ -179,11 +255,11 @@ export default function Admin() {
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <fieldset className="field-label" style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={{ marginBottom: 6 }}>Model AI (pilih satu atau lebih)</legend>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <fieldset>
+          <legend>Model AI (pilih satu atau lebih)</legend>
+          <div className="flex flex-wrap gap-2">
             {AI_MODELS.map((m) => (
-              <label key={m} className="tag" style={{ cursor: 'pointer', display: 'inline-flex', gap: 6, alignItems: 'center', minHeight: 44, padding: '8px 14px' }}>
+              <label key={m} className="tag">
                 <input type="checkbox" checked={form.ai_models.includes(m)} onChange={() => toggleModel(m)} />
                 {m}
               </label>
@@ -191,39 +267,29 @@ export default function Admin() {
           </div>
           {errors.ai_models && <span className="error">{errors.ai_models}</span>}
         </fieldset>
-        <label className="field-label">Harga (Rp)<input className="field" inputMode="numeric" value={form.price} onChange={update('price')} />{errors.price && <span className="error">{errors.price}</span>}</label>
-        {SECOIN_ENABLED && <label className="field-label">SeCoin price (optional)<input className="field" type="number" min="1" step="1" value={form.secoin_price} onChange={update('secoin_price')} />{errors.secoin_price && <span className="error">{errors.secoin_price}</span>}</label>}
+        <label className="field-label">Harga (Rp)<input className="field" type="number" min="0" step="1" value={form.price} onChange={update('price')} />{errors.price && <span className="error">{errors.price}</span>}</label>
+        {SECOIN_ENABLED && <label className="field-label">Harga SeCoin (opsional)<input className="field" type="number" min="1" step="1" value={form.secoin_price} onChange={update('secoin_price')} />{errors.secoin_price && <span className="error">{errors.secoin_price}</span>}</label>}
         <label className="field-label">Deskripsi<textarea className="field" rows={3} value={form.description} onChange={update('description')} />{errors.description && <span className="error">{errors.description}</span>}</label>
         <label className="field-label">Teks preview (contoh prompt)<textarea className="field" rows={4} value={form.preview_text} onChange={update('preview_text')} />{errors.preview_text && <span className="error">{errors.preview_text}</span>}</label>
         <label className="field-label">Rating (0–5)<input className="field" value={form.rating} onChange={update('rating')} />{errors.rating && <span className="error">{errors.rating}</span>}</label>
         <label className="field-label">URL gambar (https)<input className="field" value={form.image_url} onChange={update('image_url')} />{errors.image_url && <span className="error">{errors.image_url}</span>}</label>
-        <button className="btn-solid" type="submit">Simpan produk</button>
-      </GlassPanel>
+        <button className="btn-solid justify-self-start" type="submit">Simpan produk</button>
+      </Panel>
 
       {SECOIN_ENABLED && <AdminSeCoin />}
-      <AnimatePresence>
-        {confirmId && (
-          <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setConfirmId(null)}>
-            <GlassPanel as="div" className="modal" role="dialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}
-            >
-              <h2 id="del-title" className="display" style={{ fontSize: 28 }}>Hapus produk?</h2>
-              <p className="muted">Tindakan ini tidak bisa dibatalkan.</p>
-              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>
-                <button className="btn-ghost" type="button" onClick={() => setConfirmId(null)}>Batal</button>
-                <button className="btn-solid" type="button" onClick={() => onDelete(confirmId)}>Hapus</button>
-              </div>
-            </GlassPanel>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div className="glass toast" role="status" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}>
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {confirmTarget && <DeleteDialog name={confirmTarget.name} onCancel={closeConfirm} onConfirm={() => onDelete(confirmTarget.id)} />}
+      {secoinTarget && (
+        <SeCoinPriceDialog
+          product={secoinTarget}
+          onCancel={closeSeCoin}
+          onSave={onSetSeCoinPrice}
+          busy={busy}
+          error={secoinError}
+        />
+      )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
     </section>
   );
 }
