@@ -30,9 +30,13 @@ export function json(body, status = 200) {
 // CORS: only the store's own origins may call these endpoints from a browser.
 const ALLOWED = [
   optionalEnv('SITE_URL'),
+  optionalEnv('SITE_URL_EXTRA'),
+  'https://caesarstore.dexxdev.my.id',
   'https://caesar-store.vercel.app',
+  'https://caesar-store-rust.vercel.app',
   'https://raaxvikalznw.vercel.app',
   'http://localhost:5173',
+  'http://localhost:4173',
 ].filter(Boolean);
 
 export function corsHeaders(origin) {

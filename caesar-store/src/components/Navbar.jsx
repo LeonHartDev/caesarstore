@@ -215,6 +215,10 @@ export default function Navbar() {
           <Icon><path d="M12 20s-7-4.35-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.65 12 20 12 20z" /></Icon>
           <span>Saved</span>
         </NavLink>
+        <NavLink to="/account/secoin" className="tool-link">
+          <Icon><circle cx="12" cy="12" r="8" /><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" /></Icon>
+          <span>Top up</span>
+        </NavLink>
         <NavLink to="/account" className="tool-link">
           <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></Icon>
           <span>Account</span>

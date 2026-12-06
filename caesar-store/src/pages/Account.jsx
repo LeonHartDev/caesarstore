@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useAccount } from '../context/AccountContext.jsx';
+import { useT } from '../lib/i18n.js';
 import { PageSkeleton } from '../components/ui/State.jsx';
 import OverviewTab from '../components/account/OverviewTab.jsx';
 import PurchasesTab from '../components/account/PurchasesTab.jsx';
@@ -10,21 +11,24 @@ import SecurityTab from '../components/account/SecurityTab.jsx';
 import SettingsTab from '../components/account/SettingsTab.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'purchases', label: 'Purchases' },
-  { id: 'secoin', label: 'SeCoin' },
-  { id: 'security', label: 'Security' },
-  { id: 'settings', label: 'Settings' },
+  { id: 'overview', key: 'account.overview' },
+  { id: 'purchases', key: 'account.purchases' },
+  { id: 'secoin', key: 'account.secoin' },
+  { id: 'security', key: 'account.security' },
+  { id: 'settings', key: 'account.settings' },
 ];
 
 export default function Account() {
-  const { user, ready, emailVerified, displayName, avatarUrl } = useAuth();
+  const { user, ready, emailVerified, displayName, avatarUrl, signOut } = useAuth();
   const { balance } = useAccount();
+  const t = useT();
   const { tab: tabParam } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const tab = TABS.some((item) => item.id === tabParam) ? tabParam : 'overview';
+  const search = params.toString();
+  const query = search ? `?${search}` : '';
 
   useEffect(() => {
     if (ready && !user) {
@@ -32,9 +36,10 @@ export default function Account() {
     }
   }, [ready, user, location, navigate]);
 
+  // One place builds the tab URL. The previous version concatenated the query
+  // string before the ternary, which sent every tab after SeCoin to /account/true.
   const selectTab = (id) => {
-    navigate(id === 'overview' ? '/account' : `/account/${id}${params.toString() ? `?${params}` : ''}`, { replace: true });
-    setParams(params, { replace: true });
+    navigate(id === 'overview' ? `/account${query}` : `/account/${id}${query}`, { replace: true });
   };
 
   const initialTopUp = useMemo(() => {
@@ -46,6 +51,11 @@ export default function Account() {
     return <section className="container section"><PageSkeleton rows={3} /></section>;
   }
   if (!user) return <Navigate to="/sign-in" replace />;
+
+  const logout = async () => {
+    await signOut();
+    navigate('/sign-in', { replace: true });
+  };
 
   return (
     <section className="container section">
@@ -60,8 +70,8 @@ export default function Account() {
               <span>{user.email}</span>
               <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {emailVerified
-                  ? <span className="badge badge--ok">Email verified</span>
-                  : <span className="badge badge--warn">Email not verified</span>}
+                  ? <span className="badge badge--ok">{t('account.emailVerified')}</span>
+                  : <span className="badge badge--warn">{t('account.emailUnverified')}</span>}
               </div>
             </div>
           </div>
@@ -78,7 +88,7 @@ export default function Account() {
                 className="account-tab"
                 onClick={() => selectTab(item.id)}
               >
-                {item.label}
+                {t(item.key)}
                 {item.id === 'secoin' && balance !== null && (
                   <span className="mono" style={{ opacity: 0.7, fontSize: 11 }}>{balance} SC</span>
                 )}
@@ -87,9 +97,12 @@ export default function Account() {
           </nav>
 
           <div className="panel" style={{ display: 'grid', gap: 6 }}>
-            <span className="eyebrow">Need help?</span>
-            <Link to="/support" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>Support & FAQ</Link>
-            <Link to="/privacy" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>Privacy policy</Link>
+            <span className="eyebrow">{t('account.needHelp')}</span>
+            <Link to="/support" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>{t('account.support')}</Link>
+            <Link to="/privacy" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }}>{t('account.privacy')}</Link>
+            <button type="button" className="btn btn--quiet btn--sm" style={{ justifySelf: 'start' }} onClick={logout}>
+              {t('account.signOut')}
+            </button>
           </div>
         </aside>
 
@@ -110,4 +123,3 @@ export default function Account() {
     </section>
   );
 }
-

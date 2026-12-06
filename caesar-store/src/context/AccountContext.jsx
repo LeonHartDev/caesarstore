@@ -9,6 +9,7 @@ const AccountContext = createContext(null);
 export function AccountProvider({ children }) {
   const { user, profileVersion } = useAuth();
   const [balance, setBalance] = useState(null);
+  const [balanceError, setBalanceError] = useState('');
   const [purchasedIds, setPurchasedIds] = useState(new Set());
   const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
@@ -19,6 +20,7 @@ export function AccountProvider({ children }) {
     let alive = true;
     if (!user) {
       setBalance(null);
+      setBalanceError('');
       setPurchasedIds(new Set());
       return undefined;
     }
@@ -28,8 +30,18 @@ export function AccountProvider({ children }) {
       supabase.from('secoin_purchases').select('product_id'),
     ]).then(([balanceRes, purchasesRes]) => {
       if (!alive) return;
-      setBalance(balanceRes.error ? null : Number(balanceRes.data ?? 0));
+      if (balanceRes.error) {
+        setBalanceError(balanceRes.error.message);
+        setBalance(null);
+      } else {
+        setBalanceError('');
+        setBalance(Number(balanceRes.data ?? 0));
+      }
       setPurchasedIds(new Set((purchasesRes.data ?? []).map((row) => row.product_id)));
+      setLoading(false);
+    }).catch((error) => {
+      if (!alive) return;
+      setBalanceError(error instanceof Error ? error.message : 'balance_unavailable');
       setLoading(false);
     });
     return () => { alive = false; };
@@ -37,11 +49,12 @@ export function AccountProvider({ children }) {
 
   const value = useMemo(() => ({
     balance,
+    balanceError,
     loading,
     purchasedIds,
     owns: (id) => purchasedIds.has(id),
     refresh,
-  }), [balance, loading, purchasedIds, refresh]);
+  }), [balance, balanceError, loading, purchasedIds, refresh]);
 
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }

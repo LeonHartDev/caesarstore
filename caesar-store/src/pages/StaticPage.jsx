@@ -35,7 +35,8 @@ const CONTENT = {
       ['Order data', 'Top-up and purchase records, ledger entries and review text you publish. Ledger rows are immutable by design.'],
       ['Security logs', 'Sign-in and admin actions, plus hashed IP addresses for rate limiting. Raw IPs are not stored.'],
       ['Third parties', 'Supabase (database, auth, storage), Vercel (hosting), Cloudflare Turnstile (human verification) and Resend (transactional email).'],
-      ['Your rights', 'Export or delete your account from Account → Security. Deletion scrubs your profile and removes auth access.'],
+      ['Your rights', 'Close your account from Account → Security. The request waits 15 minutes so you can undo it, then the profile, avatar and library are erased while financial records are kept anonymously for accounting.'],
+      ['Retention', 'Security logs are kept for 90 days. Anonymous purchase records are kept for tax purposes. Nothing else survives a closed account.'],
     ],
   },
   terms: {

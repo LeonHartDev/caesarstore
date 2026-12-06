@@ -77,8 +77,8 @@ async function runWidget(action) {
  * Exchanges an already-rendered Turnstile token for a single-use server proof.
  * Used by forms that show the widget inline (sign-up, login, password reset).
  */
-export async function verifyCaptchaToken(token, action) {
-  if (!token) throw new Error('Complete the human verification first.');
+export async function verifyCaptchaToken(token, action, { allowEmpty = false } = {}) {
+  if (!token && !allowEmpty) throw new Error('Complete the human verification first.');
   const { data: { session } } = await supabase.auth.getSession();
   const headers = { 'content-type': 'application/json' };
   if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
@@ -90,9 +90,12 @@ export async function verifyCaptchaToken(token, action) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.proof) {
-    throw new Error(data.error === 'rate_limited'
-      ? 'Too many attempts. Try again in a minute.'
-      : 'Verification failed. Please retry.');
+    if (data.error === 'rate_limited') throw new Error('Too many attempts. Try again in a minute.');
+    if (data.error === 'captcha_required' || data.error === 'captcha_unavailable') {
+      throw new Error('Human verification is not available right now. Please contact support.');
+    }
+    if (data.error === 'captcha_failed') throw new Error('Verification failed. Please retry.');
+    throw new Error('Verification failed. Please retry.');
   }
   return data.proof;
 }
@@ -101,13 +104,15 @@ export async function verifyCaptchaToken(token, action) {
  * Runs the Turnstile challenge invisibly (off-screen widget) and returns a proof.
  * Money actions call this immediately before the RPC; without a proof the database
  * refuses to move SeCoin.
+ *
+ * When no site key is configured the widget cannot render, so the call goes to
+ * captcha-verify without a token: the server issues the proof only if it is
+ * explicitly running with CAPTCHA_BYPASS. Otherwise it answers captcha_required
+ * and the user sees a real message instead of a dead button.
  */
 export async function getCaptchaProof(action) {
-  if (!CAPTCHA_ENABLED) {
-    throw new Error('Human verification is not configured. Purchases and top-ups are disabled.');
-  }
-  const token = await runWidget(action);
-  return verifyCaptchaToken(token, action);
+  const token = CAPTCHA_ENABLED ? await runWidget(action) : null;
+  return verifyCaptchaToken(token, action, { allowEmpty: !CAPTCHA_ENABLED });
 }
 
 export function resetTurnstile() {

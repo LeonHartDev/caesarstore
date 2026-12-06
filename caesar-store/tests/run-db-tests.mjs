@@ -61,11 +61,17 @@ for (const name of migrations) {
   console.log(`✓ migration ${name}`);
 }
 
-const suite = spawnSync(psql, ['-q', '-f', join(root, 'tests/sql/10_security_tests.sql')], {
-  encoding: 'utf8',
-  env: { ...process.env, PGDATABASE: db },
-});
-const output = `${suite.stdout || ''}${suite.stderr || ''}`;
+// The account suite depends on the fixtures created by the security suite, so
+// both files run against the same database in order.
+const suiteFiles = ['10_security_tests.sql', '20_account_tests.sql'];
+let output = '';
+for (const name of suiteFiles) {
+  const suite = spawnSync(psql, ['-q', '-f', join(root, 'tests/sql', name)], {
+    encoding: 'utf8',
+    env: { ...process.env, PGDATABASE: db },
+  });
+  output += `${suite.stdout || ''}${suite.stderr || ''}`;
+}
 
 const checks = [...output.matchAll(/CHECK (PASS|FAIL) (\S+)/g)].map((m) => ({ ok: m[1] === 'PASS', name: m[2] }));
 const details = [...output.matchAll(/check detail: (.+)/g)].map((m) => m[1]);

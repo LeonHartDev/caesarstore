@@ -1,14 +1,16 @@
 import { useRef } from 'react';
 import { useTheme } from '../context/ThemeContext.jsx';
 
-export default function ThemeToggle() {
+export default function ThemeToggle({ onToggle }) {
   const { theme, toggle } = useTheme();
   const ref = useRef(null);
   const dark = theme === 'dark';
 
   const onClick = () => {
     const rect = ref.current.getBoundingClientRect();
-    toggle({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    if (onToggle) onToggle(origin);
+    else toggle(origin);
   };
 
   return (

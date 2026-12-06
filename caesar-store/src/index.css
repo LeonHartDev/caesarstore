@@ -433,15 +433,18 @@ main { min-height: 70svh; }
 @media (max-width: 767px) {
   .toolbar {
     position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
-    z-index: 60; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+    z-index: 60; display: flex; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
     padding: 5px; border-radius: var(--radius-pill);
     border: 1px solid var(--line); background: var(--card); box-shadow: var(--solid-shadow);
   }
+  .toolbar::-webkit-scrollbar { display: none; }
   .toolbar[hidden] { display: none; }
   .tool-link {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    display: flex; flex: 1 0 64px; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
     min-height: 48px; border-radius: var(--radius-pill); border: 0; background: transparent;
     color: var(--muted); font-size: 11px; font-weight: 800; text-decoration: none; cursor: pointer;
+    white-space: nowrap;
   }
   .tool-link[aria-current='page'] { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
   .app-main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
@@ -724,3 +727,69 @@ main { min-height: 70svh; }
 .truncated { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .table-row { padding: var(--space-3) var(--space-4); }
 button.link-inline { all: unset; cursor: pointer; text-decoration: underline; }
+
+/* ============================================================================
+   Account self-service additions
+   ========================================================================== */
+
+/* Non-interactive decoration can never steal a tap. */
+body::after,
+.liquid-filter-defs,
+.glass::before,
+.glass::after,
+.eyebrow::before,
+.preview-blur,
+.hero-image figcaption,
+.skeleton,
+.turnstile-slot::before {
+  pointer-events: none;
+}
+.liquid-filter-defs { position: fixed; left: 0; top: 0; }
+
+/* Toasts: success, error, and a dismiss target that is big enough for thumbs. */
+.toast { display: inline-flex; align-items: center; gap: 10px; }
+.toast--error { background: var(--accent); color: var(--accent-ink); }
+.toast-close {
+  border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1;
+  padding: 4px 2px; cursor: pointer; opacity: 0.75;
+}
+.toast-close:hover { opacity: 1; }
+
+/* Bottom nav clearance covers every width where the toolbar is rendered. */
+@media (max-width: 767px) {
+  .app-main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .footer { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+
+/* Account tabs scroll on phones without trapping focus or clipping the pill. */
+.account-tabs { -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.account-tabs::-webkit-scrollbar { display: none; }
+.account-tab { flex: none; }
+
+/* Language chips reuse the chip primitive; keep a pressed state visible. */
+.chip[aria-pressed='true'] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+/* Danger zone uses the accent token instead of an undefined custom property. */
+.danger-zone { border-color: color-mix(in oklab, var(--accent) 35%, var(--line)); }
+
+/* Busy buttons show a spinner without changing layout. */
+.btn[aria-busy='true'] { position: relative; }
+.btn[aria-busy='true']::after {
+  content: ''; position: absolute; left: 50%; top: 50%; margin: -8px 0 0 -8px;
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid currentColor; border-top-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Profile form: readable disabled inputs and a hint state that uses the ok token. */
+.field:disabled { color: var(--muted); background: var(--bg-soft); cursor: not-allowed; }
+.field-hint.ok-text-hint { color: var(--ok); }
+.field-hint.error { color: var(--accent); }
+
+/* Overview cards keep their actions on one line even at 320px. */
+.stat .btn { justify-self: start; margin-top: var(--space-2); }
+@media (max-width: 419px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Identity block must never push the tab rail off-screen. */
+.account-side .identity span { display: block; }

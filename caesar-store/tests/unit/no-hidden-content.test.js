@@ -35,7 +35,10 @@ describe('client safety', () => {
       const text = readFileSync(file, 'utf8');
       for (const match of text.matchAll(/import\.meta\.env\.([A-Z0-9_]+)/g)) keys.add(match[1]);
     }
+    // VITE_SITE_URL is the public origin used to build auth redirect links; it is
+    // not a secret and it is the single base URL required by the reset flow.
     expect([...keys].sort()).toEqual([
+      'VITE_SITE_URL',
       'VITE_SUPABASE_ANON_KEY',
       'VITE_SUPABASE_URL',
       'VITE_TURNSTILE_SITE_KEY',

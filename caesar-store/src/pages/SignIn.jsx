@@ -26,6 +26,14 @@ export default function SignIn() {
     if (ready && user) navigate(next.startsWith('/') ? next : '/account', { replace: true });
   }, [ready, user, navigate, next]);
 
+  // Supabase appends ?error=link_expired / ?notice=... to redirect links.
+  useEffect(() => {
+    const noticeKey = params.get('notice');
+    if (noticeKey === 'signed_out_everywhere') setError('You were signed out on every device.');
+    if (noticeKey === 'password_reset') setResent('Password saved. Sign in with your new password.');
+    if (params.get('error') === 'link_expired') setError('That link expired. Sign in again or reset your password.');
+  }, [params]);
+
   const recordFailure = () => {
     try {
       const count = Number(sessionStorage.getItem('caesar:login-failures') || '0') + 1;
