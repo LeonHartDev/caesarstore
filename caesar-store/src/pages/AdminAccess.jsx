@@ -110,6 +110,7 @@ export default function AdminAccess() {
   return (
     <section className="mx-auto grid max-w-3xl gap-8 px-4 py-10 sm:px-6">
       <div className="grid gap-2">
+        {/* The only arrow in the interface: it points back, it is not button decoration. */}
         <Link to="/admin" className="text-link text-sm">← Kembali ke produk</Link>
         <p className="meta">Panel admin</p>
         <h1 className="display text-[44px]">Kelola admin</h1>
