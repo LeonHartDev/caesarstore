@@ -5,12 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <script>
       (function () {
-        try {
-          var m = document.cookie.match(/(?:^|; )theme=(light|dark)/);
-          document.documentElement.setAttribute('data-theme', m ? m[1] : 'light');
-        } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'light');
+        var t = '';
+        try { t = localStorage.getItem('caesar:theme') || ''; } catch (e) {}
+        if (t !== 'light' && t !== 'dark') {
+          try {
+            var m = document.cookie.match(/(?:^|; )theme=(light|dark)/);
+            t = m ? m[1] : '';
+          } catch (e) {}
         }
+        document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
       })();
     </script>
     <title>Caêsâr — AI prompt packs, paid in SeCoin</title>

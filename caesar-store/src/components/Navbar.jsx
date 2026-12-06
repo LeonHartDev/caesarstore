@@ -127,8 +127,6 @@ export default function Navbar() {
     navigate(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
   };
 
-  const toolbarHidden = typing || pathname.startsWith('/product/');
-
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
@@ -202,7 +200,7 @@ export default function Navbar() {
         document.body,
       )}
 
-      <nav className="toolbar" aria-label="Quick navigation" hidden={toolbarHidden}>
+      <nav className={typing ? 'toolbar is-typing' : 'toolbar'} aria-label="Quick navigation">
         <NavLink to="/" end className="tool-link">
           <Icon><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></Icon>
           <span>Home</span>
@@ -219,7 +217,7 @@ export default function Navbar() {
           <Icon><circle cx="12" cy="12" r="8" /><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" /></Icon>
           <span>Top up</span>
         </NavLink>
-        <NavLink to="/account" className="tool-link">
+        <NavLink to="/account" end={pathname.startsWith('/account/secoin')} className="tool-link">
           <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></Icon>
           <span>Account</span>
         </NavLink>

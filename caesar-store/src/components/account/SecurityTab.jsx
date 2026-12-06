@@ -44,6 +44,29 @@ function explainActionError(error) {
   return `The request failed (${message || 'unknown error'}). Please try again.`;
 }
 
+function describeSessionDevice(userAgent) {
+  if (!userAgent || typeof userAgent !== 'string') return null;
+  let browser = '';
+  if (/Edg(?:A|iOS)?\//i.test(userAgent)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(userAgent)) browser = 'Opera';
+  else if (/SamsungBrowser\//i.test(userAgent)) browser = 'Samsung Internet';
+  else if (/Firefox\/|FxiOS\//i.test(userAgent)) browser = 'Firefox';
+  else if (/Chrome\/|CriOS\//i.test(userAgent)) browser = 'Chrome';
+  else if (/Safari\//i.test(userAgent)) browser = 'Safari';
+
+  let os = '';
+  if (/iPhone/i.test(userAgent)) os = 'iPhone';
+  else if (/iPad/i.test(userAgent)) os = 'iPad';
+  else if (/Android/i.test(userAgent)) os = 'Android';
+  else if (/Windows/i.test(userAgent)) os = 'Windows';
+  else if (/CrOS/i.test(userAgent)) os = 'ChromeOS';
+  else if (/Macintosh|Mac OS X/i.test(userAgent)) os = 'macOS';
+  else if (/Linux/i.test(userAgent)) os = 'Linux';
+
+  if (browser && os) return `${browser} · ${os}`;
+  return browser || os || null;
+}
+
 export default function SecurityTab() {
   const { user, emailVerified, signOut, signOutEverywhere, refreshProfile } = useAuth();
   const { refresh: refreshAccount } = useAccount();
@@ -161,12 +184,12 @@ export default function SecurityTab() {
 
         <hr className="divider" />
 
-        <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="session-head">
           <div>
             <h3 className="h3">Sessions</h3>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('security.sessionsHint')}</p>
           </div>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="session-actions">
             <button type="button" className="btn btn--quiet btn--sm" onClick={loadSessions}>Refresh</button>
             <button type="button" className="btn btn--sm btn--danger" onClick={revokeAll} disabled={revoking} aria-busy={revoking}>
               {revoking ? 'Signing out…' : t('security.signOutEverywhere')}
@@ -176,19 +199,32 @@ export default function SecurityTab() {
 
         {sessions === null && <Skeleton height={64} radius={12} />}
         {sessions?.length === 0 && <EmptyState title="No sessions recorded yet">A row appears here after your next sign-in.</EmptyState>}
-        {sessions?.map((row) => (
-          <div key={row.id ?? row.session_id} className="list-row">
-            <div style={{ minWidth: 0 }}>
-              <strong className="truncated" style={{ display: 'block', fontSize: 14 }}>
-                {row.user_agent || 'Unknown device'}
-              </strong>
-              <span className="muted" style={{ fontSize: 12 }}>
-                {row.created_at ? `First seen ${formatDateTime(row.created_at)} · last seen ${formatDateTime(row.last_seen_at)}` : 'Recorded session'}
-              </span>
-            </div>
-            <span className={`badge ${row.revoked_at ? '' : 'badge--ok'}`}>{row.revoked_at ? 'Revoked' : 'Active'}</span>
+        {sessions?.length > 0 && (
+          <div className="session-list" role="list">
+            {sessions.map((row) => {
+              const rawAgent = row.user_agent?.trim() || 'Unknown device';
+              const deviceLabel = describeSessionDevice(row.user_agent);
+              return (
+                <div key={row.id ?? row.session_id} className="session-row" role="listitem">
+                  <div className="session-meta">
+                    <strong className="session-device" title={rawAgent}>
+                      {deviceLabel || rawAgent}
+                    </strong>
+                    {deviceLabel && (
+                      <span className="session-agent truncated" title={rawAgent}>
+                        {rawAgent}
+                      </span>
+                    )}
+                    <span className="session-times">
+                      {row.created_at ? `First seen ${formatDateTime(row.created_at)} · last seen ${formatDateTime(row.last_seen_at)}` : 'Recorded session'}
+                    </span>
+                  </div>
+                  <span className={`badge ${row.revoked_at ? '' : 'badge--ok'}`}>{row.revoked_at ? 'Revoked' : 'Active'}</span>
+                </div>
+              );
+            })}
           </div>
-        ))}
+        )}
 
         <hr className="divider" />
 
