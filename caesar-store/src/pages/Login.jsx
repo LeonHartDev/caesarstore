@@ -45,42 +45,38 @@ export default function Login() {
 
   return (
     <section className="mx-auto grid max-w-md place-items-center px-4 py-12">
-      <form onSubmit={onSubmit} noValidate className="grid w-full gap-5 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 sm:p-8">
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Masuk</p>
-        <h1 className="font-display text-4xl uppercase leading-none">Caêsâr</h1>
+      <form onSubmit={onSubmit} noValidate className="panel grid w-full gap-5 p-6 sm:p-8">
+        <h1 className="display text-[44px]">Masuk</h1>
 
-        <label htmlFor="email" className="grid gap-1.5 text-sm font-bold">
+        <label htmlFor="email" className="field-label">
           Email
           <input id="email" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-            enterKeyHint="next" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="font-[inherit] min-h-11 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base font-normal text-[var(--fg)]" />
+            enterKeyHint="next" value={email} onChange={(e) => setEmail(e.target.value)} className="field" />
         </label>
 
-        <label htmlFor="password" className="grid gap-1.5 text-sm font-bold">
+        <label htmlFor="password" className="field-label">
           Password
           <input id="password" name="password" type="password" autoComplete="current-password" enterKeyHint="go"
-            value={password} onChange={(e) => setPassword(e.target.value)}
-            className="font-[inherit] min-h-11 rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base font-normal text-[var(--fg)]" />
+            value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
         </label>
 
         <div className="flex justify-end">
-          <Link to="/lupa-password" className="inline-flex min-h-11 items-center text-sm underline">Lupa password?</Link>
+          <Link to="/lupa-password" className="text-link text-sm">Lupa password?</Link>
         </div>
 
-        {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
+        {error && <p role="alert" className="error">{error}</p>}
         {unconfirmed && (
-          <button type="button" onClick={resend} className="min-h-11 rounded-full border border-[var(--fg)] px-5 font-bold">
+          <button type="button" onClick={resend} className="btn-ghost">
             Kirim ulang email konfirmasi
           </button>
         )}
 
-        <button type="submit" disabled={busy}
-          className="min-h-12 rounded-full bg-[var(--fg)] px-6 text-base font-bold text-[var(--bg)] disabled:opacity-70">
+        <button type="submit" disabled={busy} className="btn-solid btn-block">
           {busy ? 'Memproses…' : 'Masuk'}
         </button>
 
-        <p className="text-sm text-[var(--muted)]">
-          Belum punya akun? <Link to="/signup" className="font-bold text-[var(--fg)] underline">Daftar</Link>
+        <p className="text-sm muted">
+          Belum punya akun? <Link to="/daftar" className="link-target font-bold text-[var(--fg)] underline">Daftar</Link>
         </p>
       </form>
     </section>

@@ -12,7 +12,6 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'vendor-react', test: /node_modules.(react|react-dom|react-router|scheduler)./, priority: 30 },
-            { name: 'vendor-motion', test: /node_modules.(framer-motion|motion-dom|motion-utils)./, priority: 20 },
             { name: 'vendor-supabase', test: /node_modules.(@supabase|isows)./, priority: 10 },
           ],
         },

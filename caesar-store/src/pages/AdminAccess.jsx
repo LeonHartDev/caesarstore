@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.jsx';
 import { supabase } from '../lib/supabase.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { validateEmail, normalizeEmail } from '../lib/authRules.js';
+import Panel from '../components/Panel.jsx';
+import { useDialog } from '../lib/useDialog.js';
 
 const RPC_ERRORS = {
   forbidden: 'Akun ini tidak punya akses admin. Pastikan hook JWT sudah aktif lalu login ulang.',
@@ -16,9 +18,34 @@ const friendly = (msg = '') => {
   return key ? RPC_ERRORS[key] : 'Perubahan belum tersimpan. Coba lagi sebentar.';
 };
 
+function RevokeDialog({ email, password, setPassword, error, busy, onCancel, onConfirm }) {
+  const ref = useRef(null);
+  const cancelRef = useRef(null);
+  useDialog(ref, onCancel, cancelRef);
+  return (
+    <div className="modal-backdrop">
+      <Panel ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby="revoke-title">
+        <h2 id="revoke-title" className="display text-[28px]">Cabut akses?</h2>
+        <p className="text-sm">Admin <strong className="break-all">{email}</strong> akan kehilangan akses. Masukkan password kamu untuk konfirmasi.</p>
+        <label htmlFor="reauth" className="field-label">
+          Password kamu
+          <input id="reauth" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field" />
+        </label>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="modal-actions">
+          <button ref={cancelRef} type="button" onClick={onCancel} className="btn-ghost">Batal</button>
+          <button type="button" onClick={onConfirm} disabled={busy} className="btn-accent">{busy ? 'Memproses…' : 'Cabut akses'}</button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
 export default function AdminAccess() {
   const { user, isAdmin, ready } = useAuth();
-  const [admins, setAdmins] = useState([]);
+  const [admins, setAdmins] = useState(null);
+  // A failed load is not an empty list: the error message stands alone instead of "Belum ada data admin."
+  const [listFailed, setListFailed] = useState(false);
   const [email, setEmail] = useState('');
   const [emailErr, setEmailErr] = useState('');
   const [notice, setNotice] = useState('');
@@ -29,15 +56,25 @@ export default function AdminAccess() {
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('admin_list');
-    if (err) return setError(friendly(err.message));
+    if (err) { setError(friendly(err.message)); setAdmins([]); setListFailed(true); return; }
     setAdmins(data || []);
+    setListFailed(false);
   }, []);
 
   useEffect(() => { if (isAdmin) load(); }, [isAdmin, load]);
 
-  if (ready && !user) return <Navigate to="/login" replace />;
-  if (ready && !isAdmin) {
-    return <section className="mx-auto max-w-3xl px-4 py-12"><p role="alert" className="text-[var(--accent)]">Halaman ini khusus admin.</p></section>;
+  const closeConfirm = useCallback(() => { setConfirm(null); setPassword(''); setError(''); }, []);
+
+  if (!ready) return <section className="section container"><p className="muted" role="status">Memuat…</p></section>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!isAdmin) {
+    return (
+      <section className="section container stack-lg">
+        <h1 className="display page-title">Khusus admin</h1>
+        <p role="alert" className="error">Halaman ini khusus admin.</p>
+        <Link to="/katalog" className="text-link">Kembali ke katalog</Link>
+      </section>
+    );
   }
 
   const addAdmin = async (e) => {
@@ -70,71 +107,60 @@ export default function AdminAccess() {
     load();
   };
 
-  const field = 'min-h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--card)] px-3.5 py-3 text-base text-[var(--fg)]';
-
   return (
     <section className="mx-auto grid max-w-3xl gap-8 px-4 py-10 sm:px-6">
       <div className="grid gap-2">
-        <Link to="/admin" className="text-sm underline">← Kembali ke produk</Link>
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Panel admin</p>
-        <h1 className="display text-[44px]">Admin</h1>
-        <p className="text-sm text-[var(--muted)]">Hanya akun yang sudah terdaftar dan terkonfirmasi bisa dijadikan admin. Setiap perubahan dicatat.</p>
+        {/* The only arrow in the interface: it points back, it is not button decoration. */}
+        <Link to="/admin" className="text-link text-sm">← Kembali ke produk</Link>
+        <p className="meta">Panel admin</p>
+        <h1 className="display text-[44px]">Kelola admin</h1>
+        <p className="text-sm muted">Hanya akun yang sudah terdaftar dan terkonfirmasi bisa dijadikan admin. Setiap perubahan dicatat.</p>
       </div>
 
       {notice && <p role="status" className="text-sm">{notice}</p>}
-      {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
+      {error && <p role="alert" className="error">{error}</p>}
 
       <ul className="grid gap-3">
-        {admins.map((a) => (
-          <li key={a.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-4">
+        {admins?.map((a) => (
+          <li key={a.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--card)] p-4">
             <div className="min-w-0">
               <p className="break-all font-bold">{a.email}</p>
               <p className="text-xs text-[var(--muted)]">{a.username ? `@${a.username} · ` : ''}sejak {new Date(a.granted_at).toLocaleDateString('id-ID')}</p>
             </div>
-            {a.user_id !== user.id && (
-              <button type="button" onClick={() => { setConfirm({ userId: a.user_id, email: a.email }); setError(''); }}
-                className="min-h-11 rounded-full border border-[var(--fg)] px-4 text-sm font-bold">
+            {a.user_id !== user.id ? (
+              <button type="button" onClick={() => { setConfirm({ userId: a.user_id, email: a.email }); setError(''); }} className="btn-ghost btn-compact">
                 Cabut akses
               </button>
-            )}
-            {a.user_id === user.id && <span className="text-xs text-[var(--muted)]">Kamu</span>}
+            ) : <span className="text-xs text-[var(--muted)]">Kamu</span>}
           </li>
         ))}
-        {admins.length === 0 && <li className="text-sm text-[var(--muted)]">Belum ada data admin.</li>}
+        {admins === null && <li className="text-sm muted">Memuat daftar admin…</li>}
+        {admins?.length === 0 && !listFailed && <li className="text-sm muted">Belum ada data admin.</li>}
       </ul>
 
-      <form onSubmit={addAdmin} noValidate className="grid gap-4 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5">
-        <p className="text-xs uppercase tracking-[0.14em] text-[var(--muted)]">Tambah admin</p>
-        <label htmlFor="admin-email" className="grid gap-1.5 text-sm font-bold">
+      <form onSubmit={addAdmin} noValidate className="panel grid gap-4 p-5">
+        <p className="meta">Tambah admin</p>
+        <label htmlFor="admin-email" className="field-label">
           Email yang sudah terdaftar dan dikonfirmasi
           <input id="admin-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false}
-            value={email} onChange={(e) => { setEmail(e.target.value); setEmailErr(''); }} className={field} />
+            value={email} onChange={(e) => { setEmail(e.target.value); setEmailErr(''); }} className="field" />
         </label>
-        {emailErr && <p role="alert" className="text-sm text-[var(--accent)]">{emailErr}</p>}
-        <button type="submit" disabled={busy} className="min-h-12 rounded-full bg-[var(--fg)] px-6 font-bold text-[var(--bg)] disabled:opacity-70">
+        {emailErr && <p role="alert" className="error">{emailErr}</p>}
+        <button type="submit" disabled={busy} className="btn-solid justify-self-start">
           {busy ? 'Menyimpan…' : 'Tambah admin'}
         </button>
       </form>
 
       {confirm && (
-        <div role="dialog" aria-modal="true" aria-labelledby="revoke-title"
-          className="fixed inset-0 z-[90] grid place-items-end justify-items-stretch bg-black/50 sm:place-items-center sm:p-5">
-          <div className="grid gap-4 rounded-t-3xl bg-[var(--card)] p-6 pb-[calc(24px+env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-3xl">
-            <h2 id="revoke-title" className="display text-3xl">Cabut akses?</h2>
-            <p className="text-sm">Admin <strong className="break-all">{confirm.email}</strong> akan kehilangan akses. Masukkan password kamu untuk konfirmasi.</p>
-            <label htmlFor="reauth" className="grid gap-1.5 text-sm font-bold">
-              Password kamu
-              <input id="reauth" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={field} />
-            </label>
-            {error && <p role="alert" className="text-sm text-[var(--accent)]">{error}</p>}
-            <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" onClick={() => { setConfirm(null); setPassword(''); setError(''); }} className="min-h-11 rounded-full px-5 font-bold">Batal</button>
-              <button type="button" onClick={revoke} disabled={busy} className="min-h-11 rounded-full bg-[var(--accent)] px-5 font-bold text-white disabled:opacity-70">
-                {busy ? 'Memproses…' : 'Cabut akses'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <RevokeDialog
+          email={confirm.email}
+          password={password}
+          setPassword={setPassword}
+          error={error}
+          busy={busy}
+          onCancel={closeConfirm}
+          onConfirm={revoke}
+        />
       )}
     </section>
   );

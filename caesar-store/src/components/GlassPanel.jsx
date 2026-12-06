@@ -1,4 +1,8 @@
-// One shared material for prominent surfaces. The reflection is fixed to the light source.
-export default function GlassPanel({ as: Tag = 'div', className = '', highlight: _highlight, children, ...rest }) {
-  return <Tag className={`glass ${className}`} {...rest}>{children}</Tag>;
-}
+import { forwardRef } from 'react';
+
+// The navbar is the only glass surface: it has to stay readable while content scrolls beneath it.
+const GlassPanel = forwardRef(function GlassPanel({ as: Tag = 'div', className = '', children, ...rest }, ref) {
+  return <Tag ref={ref} className={`glass ${className}`} {...rest}>{children}</Tag>;
+});
+
+export default GlassPanel;
