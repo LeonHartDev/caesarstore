@@ -1,107 +1,248 @@
-import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { supabase } from '../lib/supabase.js';
-import { rupiah, waLink, orderMessage } from '../config/contact.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { demoProduct } from '../config/demo.js';
+import { rupiah, formatDate } from '../config/site.js';
+import { formatSeCoin } from '../config/secoin.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { SECOIN_ENABLED, SECOIN_CHECKOUT_ENABLED, SECOIN_RUPIAH, topupForShortfall } from '../config/secoin.js';
+import { useAccount } from '../context/AccountContext.jsx';
+import { useWishlist } from '../hooks/useWishlist.js';
+import GlassPanel from '../components/GlassPanel.jsx';
+import EmailGate from '../components/EmailGate.jsx';
+import { EmptyState, ErrorState, PageSkeleton } from '../components/ui/State.jsx';
+
+function Preview({ text, ratio }) {
+  if (!text) return null;
+  const visible = Math.max(80, Math.round(text.length * (ratio / 100)));
+  const head = text.slice(0, visible);
+  const locked = text.length > visible;
+  return (
+    <div className="preview-box">
+      <pre className="preview-text">{head}{locked ? '…' : ''}</pre>
+      {locked && <div className="preview-blur">Rest unlocks after purchase</div>}
+    </div>
+  );
+}
 
 export default function ProductDetail() {
   const { slug } = useParams();
-  const { user } = useAuth();
-  const [balance, setBalance] = useState(null);
-  const [checkoutError, setCheckoutError] = useState('');
-  const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [order, setOrder] = useState(null);
+  const { user, emailVerified } = useAuth();
+  const { balance, owns, refresh } = useAccount();
+  const wishlist = useWishlist();
   const [product, setProduct] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [state, setState] = useState('loading');
 
   useEffect(() => {
     let alive = true;
     setState('loading');
+    if (!isSupabaseConfigured) {
+      const demo = demoProduct(slug);
+      if (!demo) setState('missing');
+      else {
+        setProduct(demo);
+        setState('ready');
+      }
+      return () => { alive = false; };
+    }
     supabase
       .from('products')
-      .select('id,slug,name,category,price,description,preview_text,rating,image_url,release_number,ai_models' + (SECOIN_ENABLED ? ',secoin_price' : ''))
+      .select('id,slug,name,category,price,secoin_price,description,preview_text,preview_ratio,image_url,sales_count,is_active,created_at,ai_models,is_bundle')
       .eq('slug', slug)
-      .eq('is_active', true)
       .maybeSingle()
       .then(({ data, error }) => {
         if (!alive) return;
         if (error) return setState('error');
-        if (!data) return setState('notfound');
+        if (!data || !data.is_active) return setState('missing');
         setProduct(data);
         setState('ready');
+        supabase
+          .from('reviews')
+          .select('id,rating,body,author_label,created_at')
+          .eq('product_id', data.id)
+          .order('created_at', { ascending: false })
+          .limit(6)
+          .then(({ data: rows }) => { if (alive) setReviews(rows ?? []); });
       });
     return () => { alive = false; };
   }, [slug]);
 
-  useEffect(() => {
-    let alive = true;
-    setBalance(null); setOrder(null); setCheckoutError('');
-    if (SECOIN_ENABLED && user) supabase.rpc('secoin_balance').then(({ data, error }) => { if (alive && !error) setBalance(Number(data)); });
-    return () => { alive = false; };
-  }, [user?.id, slug]);
+  const wishlisted = product ? wishlist.ids.has(product.id) : false;
+  const owned = product ? owns(product.id) : false;
+  const enough = product?.secoin_price != null && balance != null && balance >= product.secoin_price;
+  const averageRating = useMemo(() => {
+    if (!reviews.length) return null;
+    return (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1);
+  }, [reviews]);
 
-  async function checkout() {
-    if (!SECOIN_ENABLED || !SECOIN_CHECKOUT_ENABLED || checkoutBusy) return;
-    setCheckoutBusy(true); setCheckoutError('');
-    try {
-      const { data, error } = await supabase.rpc('secoin_checkout', { p_product: product.id, p_request: crypto.randomUUID() });
-      if (error) { setCheckoutError('Checkout failed. Refresh your balance and try again.'); return; }
-      setOrder(data);
-      const result = await supabase.rpc('secoin_balance');
-      if (!result.error) setBalance(Number(result.data));
-    } catch { setCheckoutError('Connection failed. Please check your purchases before trying again.'); }
-    finally { setCheckoutBusy(false); }
+  if (state === 'loading') {
+    return <section className="container section"><PageSkeleton rows={2} /></section>;
   }
-
-  if (state === 'loading') return <section className="section container muted">Memuat produk…</section>;
-  if (state === 'error') return <section className="section container error">Produk belum bisa dimuat.</section>;
-  if (state === 'notfound') {
+  if (state === 'error') {
     return (
-      <section className="section container">
-        <h1 className="display">Produk tidak ditemukan</h1>
-        <p><Link to="/katalog">Kembali ke katalog</Link></p>
+      <section className="container section">
+        <ErrorState onRetry={() => window.location.reload()}>The product page could not load.</ErrorState>
+      </section>
+    );
+  }
+  if (state === 'missing') {
+    return (
+      <section className="container section">
+        <EmptyState title="Product not found" action={<Link to="/catalog" className="btn btn--sm">Back to catalog</Link>}>
+          It may have been removed or renamed.
+        </EmptyState>
       </section>
     );
   }
 
   return (
-    <section className="section container" style={{ display: 'grid', gap: 40, gridTemplateColumns: 'minmax(0,1fr)' }}>
-      <div style={{ display: 'grid', gap: 32 }}>
-        <p className="meta">No. {String(product.release_number).padStart(3, '0')} · {product.category}</p>
-        <h1 className="display" style={{ fontSize: 'clamp(40px, 6vw, 84px)' }}>{product.name}</h1>
-        <p className="accent" style={{ fontSize: 28, fontWeight: 700, margin: 0 }}>{rupiah(product.price)}</p>
-        {(product.ai_models || []).length > 0 && (
-          <div>
-            <p className="meta" style={{ margin: '0 0 8px' }}>Cocok untuk</p>
-            {product.ai_models.map((m) => <span key={m} className="tag">{m}</span>)}
+    <section className="container section">
+      <nav className="muted" aria-label="Breadcrumb" style={{ fontSize: 13, marginBottom: 18 }}>
+        <Link to="/catalog" style={{ textDecoration: 'none' }}>Catalog</Link>
+        <span> / </span>
+        <span>{product.category}</span>
+      </nav>
+
+      <div className="product-layout">
+        <div className="stack-lg">
+          <div className="product-media">
+            {product.image_url
+              ? <img src={product.image_url} alt={`${product.name} cover`} />
+              : <div className="card-img--empty" style={{ height: '100%', display: 'grid', placeItems: 'center' }}>No cover</div>}
           </div>
-        )}
-        {product.description && <p style={{ maxWidth: '64ch', margin: 0 }}>{product.description}</p>}
-        {SECOIN_ENABLED && product.secoin_price && <div className="account-form">
-          <p><strong>{product.secoin_price} SeCoin</strong> · {rupiah(product.secoin_price * SECOIN_RUPIAH)} equivalent</p>
-          {!SECOIN_CHECKOUT_ENABLED ? <p>SeCoin checkout is not available yet.</p> : !user ? <Link to="/login" state={{ from: `/produk/${slug}` }}>Sign in to pay with SeCoin</Link> : order ? <p>Purchase completed. <Link to="/account?tab=purchases">View purchases</Link></p> : balance === null ? <p>Balance unavailable. Please try again later.</p> : balance < product.secoin_price ? <p>Balance: {balance} SC. <Link to={`/account?tab=secoin&amount=${topupForShortfall(product.secoin_price, balance)}`}>Top up the shortfall</Link></p> : <button type="button" className="btn-ghost" disabled={checkoutBusy} onClick={checkout}>{checkoutBusy ? 'Processing…' : 'Pay with SeCoin'}</button>}
-          {checkoutError && <p role="alert">{checkoutError}</p>}
-        </div>}
-        <div className="buy-cta">
-          <a
-            className="btn-solid"
-            rel="noopener noreferrer"
-            href={waLink(orderMessage({ name: product.name, qty: 1, total: new Intl.NumberFormat('id-ID').format(product.price) }))}
-          >
-            Pesan lewat WhatsApp
-          </a>
-          <p className="muted" style={{ fontSize: 14, margin: 0 }}>
-            QRIS sedang tidak tersedia. Pembayaran diproses manual lewat WhatsApp.
-          </p>
+
+          <div className="stack">
+            <div className="row" style={{ gap: 6 }}>
+              <span className="badge">{product.category}</span>
+              {product.is_bundle && <span className="badge badge--accent">Bundle</span>}
+              {(product.ai_models ?? []).map((model) => <span key={model} className="tag">{model}</span>)}
+            </div>
+            <h1 className="h2" style={{ fontSize: 'clamp(28px, 4.4vw, 52px)' }}>{product.name}</h1>
+            {averageRating && (
+              <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                {averageRating}/5 from {reviews.length} verified {reviews.length === 1 ? 'buyer' : 'buyers'}
+                {' · '}published {formatDate(product.created_at)}
+              </p>
+            )}
+            {product.description && <p className="lead" style={{ fontWeight: 500 }}>{product.description}</p>}
+          </div>
+
+          <div className="stack">
+            <div className="section-head" style={{ marginBottom: 0 }}>
+              <div>
+                <p className="eyebrow">Preview</p>
+                <h2 className="h3">A taste of the prompt</h2>
+              </div>
+            </div>
+            <Preview text={product.preview_text} ratio={product.preview_ratio ?? 30} />
+          </div>
+
+          <div className="stack" id="reviews">
+            <p className="eyebrow">Reviews</p>
+            {reviews.length === 0 && <p className="muted" style={{ margin: 0 }}>No verified reviews yet.</p>}
+            {reviews.map((review) => (
+              <div key={review.id} className="panel">
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <strong>{review.author_label}</strong>
+                  <span className="badge badge--ok">Verified buyer · {review.rating}/5</span>
+                </div>
+                <p style={{ margin: '8px 0 0', fontSize: 14 }}>{review.body}</p>
+                <p className="muted" style={{ margin: '6px 0 0', fontSize: 12 }}>{formatDate(review.created_at)}</p>
+              </div>
+            ))}
+            {owned && (
+              <Link to={`/account/purchases`} className="btn btn--ghost btn--sm" style={{ justifySelf: 'start' }}>
+                Write a review from your account
+              </Link>
+            )}
+          </div>
         </div>
+
+        <GlassPanel as="aside" className="stack product-buy" style={{ padding: 22 }} aria-label="Purchase">
+          <p className="eyebrow">Price</p>
+          <div className="price-line">
+            <strong>{rupiah(product.price)}</strong>
+            {product.secoin_price
+              ? <span className="muted" style={{ fontWeight: 700 }}>{formatSeCoin(product.secoin_price)} SeCoin</span>
+              : <span className="badge badge--warn">Not on sale yet</span>}
+          </div>
+
+          {owned ? (
+            <div className="gate-banner" style={{ borderColor: 'var(--line-strong)', background: 'var(--card)' }}>
+              <strong>You own this pack</strong>
+              <p>Open it from your account to copy the full prompt.</p>
+              <Link to="/account/purchases" className="btn btn--sm" style={{ justifySelf: 'start' }}>Open my purchases</Link>
+            </div>
+          ) : (
+            <>
+              {!user && (
+                <div className="gate-banner" style={{ borderColor: 'var(--line-strong)', background: 'var(--card)' }}>
+                  <strong>Sign in to buy</strong>
+                  <p>Your library follows you across devices.</p>
+                  <div className="row">
+                    <Link to={`/sign-in?next=/product/${product.slug}`} className="btn btn--sm btn--solid">Sign in</Link>
+                    <Link to="/sign-up" className="btn btn--sm">Create account</Link>
+                  </div>
+                </div>
+              )}
+              {user && !emailVerified && <EmailGate />}
+              {user && emailVerified && product.secoin_price && (
+                <>
+                  {balance !== null && (
+                    <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                      Your balance: <strong>{formatSeCoin(balance)} SC</strong>
+                    </p>
+                  )}
+                  {enough ? (
+                    <Link to={`/checkout/${product.slug}`} className="btn btn--primary btn--block">
+                      Buy with SeCoin
+                    </Link>
+                  ) : (
+                    <Link
+                      to={`/account/secoin?amount=${Math.max(product.secoin_price - (balance ?? 0), 10)}`}
+                      className="btn btn--primary btn--block"
+                    >
+                      Top up {formatSeCoin(Math.max(product.secoin_price - (balance ?? 0), 0))} SC
+                    </Link>
+                  )}
+                  {!enough && (
+                    <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+                      Short of {formatSeCoin(Math.max(product.secoin_price - (balance ?? 0), 0))} SeCoin — the top-up form
+                      opens with the amount filled in.
+                    </p>
+                  )}
+                </>
+              )}
+              {user && emailVerified && !product.secoin_price && (
+                <p className="notice">This pack is not purchasable yet. Check back soon.</p>
+              )}
+            </>
+          )}
+
+          <hr className="divider" />
+
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              aria-pressed={wishlisted}
+              onClick={() => (user ? wishlist.toggle(product.id) : window.location.assign('/sign-in'))}
+            >
+              {wishlisted ? 'Saved to wishlist' : 'Save to wishlist'}
+            </button>
+            <Link to="/support" className="btn btn--quiet btn--sm">Questions?</Link>
+          </div>
+
+          <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13, display: 'grid', gap: 4 }}>
+            <li>Full prompt + usage notes unlocked instantly.</li>
+            <li>Lifetime access from your account.</li>
+            <li>Paid with SeCoin balance — no card stored.</li>
+          </ul>
+          {refresh && owned && (
+            <button type="button" className="btn btn--quiet btn--sm" onClick={refresh}>Refresh library</button>
+          )}
+        </GlassPanel>
       </div>
-      {product.preview_text && (
-        <div className="glass" style={{ padding: 24, borderRadius: 16 }}>
-          <p className="meta">Contoh prompt</p>
-          <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{product.preview_text}</pre>
-        </div>
-      )}
     </section>
   );
 }

@@ -1,0 +1,2 @@
+-- Local harness only: Supabase ships pgcrypto, this bare PostgreSQL build does not.
+-- gen_random_uuid() is built in since PostgreSQL 13, so nothing else is needed.

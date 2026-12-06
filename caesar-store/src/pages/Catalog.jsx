@@ -1,151 +1,194 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { supabase } from '../lib/supabase.js';
-import { rupiah, AI_MODELS } from '../config/contact.js';
+import { useSearchParams } from 'react-router-dom';
+import { supabase, isSupabaseConfigured } from '../lib/supabase.js';
+import { DEMO_PRODUCTS } from '../config/demo.js';
+import { AI_MODELS, CATEGORIES, SORTS } from '../config/site.js';
+import ProductCard from '../components/ProductCard.jsx';
+import { CardSkeleton, EmptyState, ErrorState } from '../components/ui/State.jsx';
 
-const CATEGORIES = ['Semua', 'Copywriting', 'Desain', 'Coding', 'Riset', 'Produktivitas'];
 const PER_PAGE = 9;
+const FIELD = 'id,slug,name,category,price,secoin_price,description,preview_text,image_url,sales_count,created_at';
 
 export default function Catalog() {
   const [params, setParams] = useSearchParams();
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
-  const category = params.get('kategori') || 'Semua';
-  const model = params.get('model') || 'Semua';
-  const q = (params.get('q') || '').toLowerCase();
+
+  const category = params.get('category') ?? 'all';
+  const model = params.get('model') ?? 'all';
+  const sort = params.get('sort') ?? 'new';
+  const q = (params.get('q') ?? '').trim().toLowerCase();
 
   useEffect(() => {
+    setError('');
+    if (!isSupabaseConfigured) {
+      setProducts(DEMO_PRODUCTS);
+      return undefined;
+    }
     let alive = true;
     supabase
       .from('products')
-      .select('id,slug,name,category,price,preview_text,rating,image_url,release_number,ai_models')
+      .select(FIELD)
       .eq('is_active', true)
-      .order('release_number', { ascending: false })
+      .order('created_at', { ascending: false })
       .then(({ data, error: err }) => {
         if (!alive) return;
-        if (err) setError('Katalog belum bisa dimuat. Coba lagi sebentar.');
-        else setProducts(data || []);
-        setLoading(false);
+        if (err) setError('The catalog could not load. Please try again.');
+        else setProducts(data ?? []);
       });
     return () => { alive = false; };
   }, []);
 
   const counts = useMemo(() => {
-    const c = { Semua: products.length };
-    products.forEach((p) => { c[p.category] = (c[p.category] || 0) + 1; });
-    return c;
+    const base = { all: products?.length ?? 0 };
+    (products ?? []).forEach((product) => {
+      base[product.category] = (base[product.category] ?? 0) + 1;
+    });
+    return base;
   }, [products]);
 
-  const modelCounts = useMemo(() => {
-    const c = { Semua: products.length };
-    AI_MODELS.forEach((m) => { c[m] = 0; });
-    products.forEach((p) => (p.ai_models || []).forEach((m) => { c[m] = (c[m] || 0) + 1; }));
-    return c;
-  }, [products]);
-
-  const filtered = useMemo(
-    () => products.filter((p) =>
-      (category === 'Semua' || p.category === category.toLowerCase()) &&
-      (model === 'Semua' || (p.ai_models || []).includes(model)) &&
-      (!q || p.name.toLowerCase().includes(q))),
-    [products, category, model, q],
-  );
+  const filtered = useMemo(() => {
+    const list = (products ?? []).filter((product) => (
+      (category === 'all' || product.category === category)
+      && (model === 'all' || (product.ai_models ?? []).includes(model))
+      && (!q || product.name.toLowerCase().includes(q)
+        || (product.description ?? '').toLowerCase().includes(q))
+    ));
+    const sorters = {
+      new: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+      'price-asc': (a, b) => a.price - b.price,
+      'price-desc': (a, b) => b.price - a.price,
+      popular: (a, b) => (b.sales_count ?? 0) - (a.sales_count ?? 0),
+    };
+    return [...list].sort(sorters[sort] ?? sorters.new);
+  }, [products, category, model, q, sort]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const current = Math.min(page, pages);
-  const slice = filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+  const visible = filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE);
 
   const setParam = (key, value, fallback) => {
     setPage(1);
     const next = new URLSearchParams(params);
-    if (value === fallback) next.delete(key); else next.set(key, value);
-    setParams(next);
+    if (!value || value === fallback) next.delete(key);
+    else next.set(key, value);
+    setParams(next, { replace: true });
   };
 
   return (
-    <section className="section container">
-      <div className="catalog-heading"><div><p className="meta">KOLEKSI DIGITAL</p><h1 className="display">Katalog</h1><p className="muted">Temukan prompt yang cocok untuk kebutuhanmu.</p></div>{!loading && !error && <span className="catalog-count">{filtered.length} produk</span>}</div>
-      <div className="layout-catalog">
-        <aside className="catalog-filters glass">
-          <div aria-label="Kategori">
-            <p className="meta" style={{ margin: '0 0 8px' }}>Kategori</p>
-            <div className="cat-list">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className="cat-btn"
-                  aria-pressed={category === c}
-                  onClick={() => setParam('kategori', c, 'Semua')}
-                >
-                  <span>{c}</span>
-                  <span className="badge">{counts[c] || 0}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div aria-label="Model AI">
-            <p className="meta" style={{ margin: '0 0 8px' }}>Model AI</p>
-            <div className="cat-list">
-              {['Semua', ...AI_MODELS].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className="cat-btn"
-                  aria-pressed={model === m}
-                  onClick={() => setParam('model', m, 'Semua')}
-                >
-                  <span>{m}</span>
-                  <span className="badge">{modelCounts[m] || 0}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </aside>
+    <section className="container section">
+      <div className="section-head">
         <div>
-          {loading && <p className="muted">Memuat katalog…</p>}
-          {error && <p className="error">{error}</p>}
-          {!loading && !error && filtered.length === 0 && (
-            <p className="muted">Belum ada produk untuk filter ini.</p>
-          )}
-          <motion.div layout className="grid-cards">
-            <AnimatePresence mode="popLayout">
-              {slice.map((p, i) => (
-                <motion.div
-                  key={p.id}
-                  layout
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96 }}
-                  transition={{ duration: 0.25, ease: 'easeOut' }}
-                  whileHover={{ y: -3 }}
-                  style={{ '--rot': i % 2 ? '1.5deg' : '-1.2deg' }}
+          <p className="eyebrow">Catalog</p>
+          <h1 className="h1">Prompt packs</h1>
+          <p>Every pack ships with the full prompt, usage notes and example output.</p>
+        </div>
+        {products && (
+          <span className="muted" style={{ fontWeight: 700, fontSize: 13 }}>
+            {filtered.length} of {products.length} products
+          </span>
+        )}
+      </div>
+
+      <div className="catalog-layout">
+        <aside className="filters" aria-label="Filters">
+          <div className="filter-group">
+            <h2 className="filter-title">Category</h2>
+            <div className="chip-row chip-row--scroll">
+              {CATEGORIES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={category === item.id}
+                  onClick={() => setParam('category', item.id, 'all')}
                 >
-                  <Link to={`/produk/${p.slug}`} className="sticker glass-card" style={{ transform: 'none' }}>
-                    {p.image_url ? (
-                      <img src={p.image_url} alt={`Sampul ${p.name}`} loading="lazy" />
-                    ) : (
-                      <div style={{ aspectRatio: '4 / 3', border: '1px dashed var(--line)', display: 'grid', placeItems: 'center' }} className="meta">Tanpa gambar</div>
-                    )}
-                    <span className="meta">No. {String(p.release_number).padStart(3, '0')} · {p.category}</span>
-                    <strong style={{ fontSize: 18 }}>{p.name}</strong>
-                    {(p.ai_models || []).length > 0 && (
-                      <span>{p.ai_models.map((m) => <span key={m} className="tag">{m}</span>)}</span>
-                    )}
-                    <span className="accent" style={{ fontWeight: 700 }}>{rupiah(p.price)}</span>
-                  </Link>
-                </motion.div>
+                  {item.label}
+                  <span className="muted">{counts[item.id] ?? 0}</span>
+                </button>
               ))}
-            </AnimatePresence>
-          </motion.div>
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <h2 className="filter-title">AI model</h2>
+            <div className="chip-row chip-row--scroll">
+              <button type="button" className="chip" aria-pressed={model === 'all'} onClick={() => setParam('model', 'all', 'all')}>
+                All
+              </button>
+              {AI_MODELS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="chip"
+                  aria-pressed={model === name}
+                  onClick={() => setParam('model', name, 'all')}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <h2 className="filter-title">Sort</h2>
+            <div className="chip-row">
+              {SORTS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={sort === item.id}
+                  onClick={() => setParam('sort', item.id, 'new')}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(category !== 'all' || model !== 'all' || q || sort !== 'new') && (
+            <button type="button" className="btn btn--quiet btn--sm" onClick={() => { setParams({}); setPage(1); }}>
+              Reset filters
+            </button>
+          )}
+        </aside>
+
+        <div className="stack-lg">
+          {q && (
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              Results for “{q}”. <button type="button" className="btn btn--quiet btn--sm" onClick={() => setParam('q', '', '')}>Clear</button>
+            </p>
+          )}
+          {error && <ErrorState onRetry={() => window.location.reload()}>{error}</ErrorState>}
+          {!error && products === null && (
+            <div className="grid-cards">{[0, 1, 2, 3, 4, 5].map((i) => <CardSkeleton key={i} />)}</div>
+          )}
+          {!error && products !== null && filtered.length === 0 && (
+            <EmptyState
+              title="No products match these filters"
+              action={<button type="button" className="btn btn--sm" onClick={() => setParams({})}>Clear filters</button>}
+            >
+              Try another category or model.
+            </EmptyState>
+          )}
+          {visible.length > 0 && (
+            <div className="grid-cards">
+              {visible.map((product) => <ProductCard key={product.id} product={product} />)}
+            </div>
+          )}
           {pages > 1 && (
-            <nav className="pagination" aria-label="Halaman katalog">
-              {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-                <button key={n} type="button" className={n === current ? 'btn-solid' : 'btn-ghost'} style={{ padding: '6px 14px' }} aria-current={n === current ? 'page' : undefined} onClick={() => setPage(n)}>
-                  {n}
+            <nav className="pagination" aria-label="Pagination">
+              {Array.from({ length: pages }, (_, i) => i + 1).map((number) => (
+                <button
+                  key={number}
+                  type="button"
+                  className="chip"
+                  aria-pressed={number === current}
+                  onClick={() => { setPage(number); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                >
+                  {number}
                 </button>
               ))}
             </nav>

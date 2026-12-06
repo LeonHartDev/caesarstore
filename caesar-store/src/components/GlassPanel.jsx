@@ -1,4 +1,16 @@
-// One shared material for prominent surfaces. The reflection is fixed to the light source.
-export default function GlassPanel({ as: Tag = 'div', className = '', highlight: _highlight, children, ...rest }) {
-  return <Tag className={`glass ${className}`} {...rest}>{children}</Tag>;
-}
+import { forwardRef } from 'react';
+
+// The single glass primitive. Level 1: navbar / modal (`strong`).
+// Level 2: product cards and content panels. Never nest more than two.
+const GlassPanel = forwardRef(function GlassPanel(
+  { as: Tag = 'div', className = '', strong = false, children, ...rest },
+  ref,
+) {
+  return (
+    <Tag ref={ref} className={`glass${strong ? ' glass--strong' : ''} ${className}`.trim()} {...rest}>
+      {children}
+    </Tag>
+  );
+});
+
+export default GlassPanel;

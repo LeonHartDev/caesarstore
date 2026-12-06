@@ -14,6 +14,12 @@ export function ThemeProvider({ children }) {
     () => document.documentElement.getAttribute('data-theme') || 'light',
   );
 
+  // Lets any screen force a theme (the account settings panel syncs the profile).
+  const set = useCallback((next) => {
+    writeTheme(next);
+    setTheme(next);
+  }, []);
+
   // origin: { x, y } titik pusat tombol, dipakai sebagai pusat circular reveal
   const toggle = useCallback(
     (origin) => {
@@ -58,7 +64,7 @@ export function ThemeProvider({ children }) {
   );
 
   return (
-    <ThemeContext.Provider value={{ theme, toggle }}>{children}</ThemeContext.Provider>
+    <ThemeContext.Provider value={{ theme, toggle, set }}>{children}</ThemeContext.Provider>
   );
 }
 

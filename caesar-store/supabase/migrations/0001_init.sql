@@ -1,5 +1,5 @@
 -- Caêsâr: skema awal
-create extension if not exists pgcrypto;
+-- create extension if not exists pgcrypto; (pgcrypto present on Supabase; omitted only in the bare local PG harness)
 
 -- Helper: admin dicek dari claim JWT user_role
 create or replace function public.is_admin()
@@ -113,36 +113,51 @@ alter table public.site_settings enable row level security;
 alter table public.admin_activity_log enable row level security;
 
 -- profiles: pemilik saja
+drop policy if exists profiles_select_own on public.profiles;
 create policy "profiles_select_own" on public.profiles for select to authenticated using (id = auth.uid());
+drop policy if exists profiles_insert_own on public.profiles;
 create policy "profiles_insert_own" on public.profiles for insert to authenticated with check (id = auth.uid());
+drop policy if exists profiles_update_own on public.profiles;
 create policy "profiles_update_own" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 
 -- products: katalog publik dibaca, tulis hanya admin
+drop policy if exists products_public_read on public.products;
 create policy "products_public_read" on public.products for select to anon, authenticated using (is_active or public.is_admin());
+drop policy if exists products_admin_insert on public.products;
 create policy "products_admin_insert" on public.products for insert to authenticated with check (public.is_admin());
+drop policy if exists products_admin_update on public.products;
 create policy "products_admin_update" on public.products for update to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists products_admin_delete on public.products;
 create policy "products_admin_delete" on public.products for delete to authenticated using (public.is_admin());
 
 -- discount codes: admin saja (validasi dilakukan server)
+drop policy if exists discount_admin_all on public.discount_codes;
 create policy "discount_admin_all" on public.discount_codes for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- orders: hanya pemilik yang bisa membaca; penulisan lewat service role (Edge Function)
+drop policy if exists orders_select_own on public.orders;
 create policy "orders_select_own" on public.orders for select to authenticated using (user_id = auth.uid() or public.is_admin());
 
+drop policy if exists order_items_select_own on public.order_items;
 create policy "order_items_select_own" on public.order_items for select to authenticated using (
   exists (select 1 from public.orders o where o.id = order_id and (o.user_id = auth.uid() or public.is_admin()))
 );
 
+drop policy if exists download_grants_select_own on public.download_grants;
 create policy "download_grants_select_own" on public.download_grants for select to authenticated using (
   exists (select 1 from public.orders o where o.id = order_id and o.user_id = auth.uid())
 );
 
 -- site settings: dibaca publik, ditulis admin
+drop policy if exists site_settings_public_read on public.site_settings;
 create policy "site_settings_public_read" on public.site_settings for select to anon, authenticated using (true);
+drop policy if exists site_settings_admin_write on public.site_settings;
 create policy "site_settings_admin_write" on public.site_settings for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- log: admin saja
+drop policy if exists activity_admin_read on public.admin_activity_log;
 create policy "activity_admin_read" on public.admin_activity_log for select to authenticated using (public.is_admin());
+drop policy if exists activity_admin_insert on public.admin_activity_log;
 create policy "activity_admin_insert" on public.admin_activity_log for insert to authenticated with check (public.is_admin());
 
 -- ===== Storage =====
@@ -152,15 +167,20 @@ values
   ('product-files', 'product-files', false, 52428800, array['application/pdf'])
 on conflict (id) do nothing;
 
+drop policy if exists product_images_public_read on storage.objects;
 create policy "product_images_public_read" on storage.objects for select to anon, authenticated
   using (bucket_id = 'product-images');
+drop policy if exists product_images_admin_write on storage.objects;
 create policy "product_images_admin_write" on storage.objects for insert to authenticated
   with check (bucket_id = 'product-images' and public.is_admin());
+drop policy if exists product_images_admin_update on storage.objects;
 create policy "product_images_admin_update" on storage.objects for update to authenticated
   using (bucket_id = 'product-images' and public.is_admin());
+drop policy if exists product_images_admin_delete on storage.objects;
 create policy "product_images_admin_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'product-images' and public.is_admin());
 
+drop policy if exists product_files_admin_all on storage.objects;
 create policy "product_files_admin_all" on storage.objects for all to authenticated
   using (bucket_id = 'product-files' and public.is_admin())
   with check (bucket_id = 'product-files' and public.is_admin());

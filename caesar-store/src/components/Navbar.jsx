@@ -3,214 +3,224 @@ import { createPortal } from 'react-dom';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import GlassPanel from './GlassPanel.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
-import MusicPlayer from './MusicPlayer.jsx';
-import AccountAccess from './AccountAccess.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { supabase } from '../lib/supabase.js';
+import { useAccount } from '../context/AccountContext.jsx';
+import { formatSeCoin } from '../config/secoin.js';
 
 const LINKS = [
-  { to: '/', label: 'Beranda' },
-  { to: '/katalog', label: 'Katalog' },
-  { to: '/tentang', label: 'Tentang' },
-  { to: '/developer', label: 'Developer' },
-  { to: '/kontak', label: 'Kontak' },
+  { to: '/', label: 'Home', end: true },
+  { to: '/catalog', label: 'Catalog' },
+  { to: '/about', label: 'About' },
+  { to: '/support', label: 'Support' },
 ];
 
-const isTextField = (el) =>
-  el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const isTextField = (el) => el instanceof HTMLElement
+  && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
-const Icon = ({ d }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {d}
+const Icon = ({ children }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {children}
   </svg>
 );
 
+/* Account cluster: always on screen, at every breakpoint, never in the menu. */
+function AccountCluster() {
+  const { user, ready, displayName, avatarUrl, emailVerified } = useAuth();
+  const { balance } = useAccount();
+
+  if (!ready) {
+    return (
+      <div className="account-cluster" aria-hidden="true">
+        <span className="secoin-pill"><span className="dot" />SC —</span>
+        <span className="account-btn">Account</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="account-cluster">
+      <Link
+        to={user ? '/account/secoin' : '/sign-up'}
+        className="secoin-pill"
+        title={user ? 'Your SeCoin balance · top up' : 'Sign in to use SeCoin'}
+        aria-label={user ? `SeCoin balance ${balance === null ? 'loading' : formatSeCoin(balance)}` : 'SeCoin balance, sign in required'}
+      >
+        <span className="dot" aria-hidden="true" />
+        <strong>{user ? (balance === null ? '—' : formatSeCoin(balance)) : '—'}</strong>
+        <small>SC</small>
+      </Link>
+      {user ? (
+        <Link
+          to="/account"
+          className="account-btn"
+          aria-label={`Account: ${displayName}${emailVerified ? '' : ', email not verified'}`}
+        >
+          <span className="account-avatar">
+            {avatarUrl
+              ? <img src={avatarUrl} alt="" />
+              : (displayName || 'A').slice(0, 1).toUpperCase()}
+          </span>
+          <span className="label-full">Account</span>
+          {!emailVerified && <span className="verify-dot" title="Email not verified" />}
+        </Link>
+      ) : (
+        <Link to="/sign-in" className="account-btn">Sign in</Link>
+      )}
+    </div>
+  );
+}
+
 export default function Navbar() {
-  const { user, isAdmin, signOut } = useAuth();
-  const [avatar, setAvatar] = useState(null);
-  useEffect(() => {
-    let live = true;
-    if (!user) { setAvatar(null); return undefined; }
-    supabase.from("profiles").select("avatar_url").eq("id", user.id).maybeSingle().then(({ data }) => { if (live) setAvatar(data?.avatar_url || null); });
-    return () => { live = false; };
-  }, [user]);
-  const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [typing, setTyping] = useState(false);
   const desktopSearch = useRef(null);
-  const sheetClose = useRef(null);
+  const menuClose = useRef(null);
 
-  // Tutup menu saat rute atau query berubah
-  useEffect(() => { setOpen(false); }, [pathname, search]);
+  useEffect(() => { setMenuOpen(false); }, [pathname, search]);
 
-  // Menu sheet: Escape menutup, scroll body dikunci, fokus kembali ke pemicu, tombol Back menutup menu
   useEffect(() => {
-    if (!open) return undefined;
+    if (!menuOpen) return undefined;
     const previous = document.activeElement;
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    const onPop = () => setOpen(false);
+    const onKey = (event) => { if (event.key === 'Escape') setMenuOpen(false); };
     document.addEventListener('keydown', onKey);
-    window.addEventListener('popstate', onPop);
-    const prevOverflow = document.body.style.overflow;
+    const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    window.history.pushState({ ...window.history.state, menuOpen: true }, '');
-    const t = setTimeout(() => sheetClose.current?.focus(), 0);
+    const timer = setTimeout(() => menuClose.current?.focus(), 0);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('popstate', onPop);
-      document.body.style.overflow = prevOverflow;
-      if (window.history.state?.menuOpen) window.history.back();
+      document.body.style.overflow = overflow;
       if (previous instanceof HTMLElement) previous.focus?.();
     };
-  }, [open]);
+  }, [menuOpen]);
 
-  // Lacak apakah pengguna sedang mengetik, untuk menyembunyikan tab bar bawah
   useEffect(() => {
-    const onIn = (e) => setTyping(isTextField(e.target));
-    const onOut = () => setTyping(false);
-    document.addEventListener('focusin', onIn);
-    document.addEventListener('focusout', onOut);
+    const onFocusIn = (event) => setTyping(isTextField(event.target));
+    const onFocusOut = () => setTyping(false);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
     return () => {
-      document.removeEventListener('focusin', onIn);
-      document.removeEventListener('focusout', onOut);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
     };
   }, []);
 
-  // Pintasan "/" dan Ctrl+K untuk fokus ke pencarian
   useEffect(() => {
-    const onKey = (e) => {
-      const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
-      const isCtrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
-      if (!isSlash && !isCtrlK) return;
-      if (isSlash && isTextField(e.target)) return;
-      e.preventDefault();
+    const onKey = (event) => {
+      const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey;
+      const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
+      if (!slash && !ctrlK) return;
+      if (slash && isTextField(event.target)) return;
+      event.preventDefault();
       desktopSearch.current?.focus();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const onSearch = (e) => {
-    e.preventDefault();
-    const q = new FormData(e.currentTarget).get('q')?.toString().trim();
-    setOpen(false);
-    navigate(q ? `/katalog?q=${encodeURIComponent(q)}` : '/katalog');
+  const onSearch = (event) => {
+    event.preventDefault();
+    const q = new FormData(event.currentTarget).get('q')?.toString().trim();
+    setMenuOpen(false);
+    navigate(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
   };
 
-  const onSignOut = () => {
-    setOpen(false);
-    signOut();
-  };
-
-  const authButtons = user ? (
-    <>
-      {isAdmin && <Link to="/admin" className="btn-ghost btn-compact">Admin</Link>}
-      <details className="account-menu">
-        <summary className="btn-ghost btn-compact">{avatar ? <img src={avatar} className="account-avatar-small" alt="" /> : '◉'} Akun</summary>
-        <div className="account-menu-list"><Link to="/akun">Akun saya</Link><Link to="/akun?tab=pesanan">Pesanan saya</Link><button type="button" onClick={onSignOut}>Keluar</button></div>
-      </details>
-    </>
-  ) : (
-    <>
-      <Link to="/login" className="btn-ghost btn-compact">Masuk</Link>
-      <Link to="/daftar" className="btn-solid btn-compact">Daftar</Link>
-    </>
-  );
-
-  const hideTabBar = typing || pathname.startsWith('/produk');
+  const toolbarHidden = typing || pathname.startsWith('/product/');
 
   return (
     <>
-      <a href="#main" className="skip-link">Lewati ke konten</a>
+      <a href="#main" className="skip-link">Skip to content</a>
 
-      <GlassPanel as="header" className="navbar">
-        <Link to="/" className="brand" aria-label="Caêsâr, ke beranda">
-          <img src="/logo.png" alt="" width={34} height={34} className="brand-logo" />
+      <GlassPanel as="header" className="navbar" role="banner">
+        <Link to="/" className="brand" aria-label="Caêsâr home">
+          <img src="/logo.png" alt="" width={30} height={30} className="brand-logo" />
           <span>Caêsâr</span>
         </Link>
-        <nav className="nav-desktop" aria-label="Menu utama">
-          {LINKS.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.to === '/'} className="nav-link">
-              {l.label}
+
+        <nav className="nav-links" aria-label="Main navigation">
+          {LINKS.map((link) => (
+            <NavLink key={link.to} to={link.to} end={link.end} className="nav-link">
+              {link.label}
             </NavLink>
           ))}
         </nav>
+
         <span className="spacer" />
-        <form onSubmit={onSearch} role="search" className="header-search search-form">
-          <label className="meta" htmlFor="q-desktop" style={{ position: 'absolute', left: -9999 }}>Cari produk</label>
+
+        <form className="nav-search" role="search" onSubmit={onSearch}>
+          <label htmlFor="nav-q" className="sr-only">Search prompts</label>
           <input
-            id="q-desktop"
+            id="nav-q"
             ref={desktopSearch}
-            name="q"
             type="search"
-            className="field search-input"
-            placeholder="Search products"
+            name="q"
+            placeholder="Search prompts  /"
             autoComplete="off"
             enterKeyHint="search"
           />
-          <button className="search-submit" type="submit" aria-label="Cari produk"><Icon d={<><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></>} /></button>
+          <button type="submit" aria-label="Search">
+            <Icon><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></Icon>
+          </button>
         </form>
-        <MusicPlayer />
+
         <ThemeToggle />
-        <AccountAccess />
+        <AccountCluster />
         <button
           type="button"
-          className="icon-btn menu-toggle"
-          aria-expanded={open}
+          className="icon-btn"
+          aria-expanded={menuOpen}
           aria-controls="menu-sheet"
-          aria-label={open ? 'Tutup menu' : 'Buka menu'}
-          onClick={() => setOpen((o) => !o)}
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          onClick={() => setMenuOpen((open) => !open)}
         >
-          <Icon d={open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />} />
+          <Icon>{menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</Icon>
         </button>
       </GlassPanel>
 
-      {open && createPortal(
+      {menuOpen && createPortal(
         <div className="menu-sheet" id="menu-sheet" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="menu-sheet-head">
-            <span className="meta">Menu</span>
-            <button ref={sheetClose} type="button" className="icon-btn" aria-label="Tutup menu" onClick={() => setOpen(false)}>
-              <Icon d={<path d="M6 6l12 12M18 6L6 18" />} />
+            <span className="eyebrow">Menu</span>
+            <button ref={menuClose} type="button" className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+              <Icon><path d="M6 6l12 12M18 6L6 18" /></Icon>
             </button>
           </div>
-          <nav aria-label="Menu utama" className="menu-links">
-            {LINKS.map((l) => (
-              <NavLink key={l.to} to={l.to} end={l.to === '/'} className="menu-link">
-                {l.label}
+          <form role="search" className="form" onSubmit={onSearch}>
+            <label htmlFor="menu-q" className="field-label">Search prompts</label>
+            <input id="menu-q" name="q" type="search" className="field" placeholder="ChatGPT, coding, research…" enterKeyHint="search" />
+          </form>
+          <nav className="menu-links" aria-label="Menu">
+            {LINKS.map((link) => (
+              <NavLink key={link.to} to={link.to} end={link.end} className="menu-link">
+                {link.label}
               </NavLink>
             ))}
           </nav>
-          <div className="menu-account">
-            {user ? (
-              <>
-                {isAdmin && <Link to="/admin" className="btn-ghost">Admin</Link>}
-                <Link to="/akun" className="btn-ghost">Akun saya</Link><Link to="/akun?tab=pesanan" className="btn-ghost">Pesanan saya</Link>
-                <button type="button" className="btn-ghost" onClick={onSignOut}>Keluar</button>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="btn-ghost">Masuk</Link>
-                <Link to="/daftar" className="btn-solid">Daftar</Link>
-              </>
-            )}
-          </div>
         </div>,
         document.body,
       )}
 
-      <nav className="tabbar" aria-label="Navigasi cepat" hidden={hideTabBar}>
-        <NavLink to="/" end className="tab-link">
-          <Icon d={<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />} />
-          <span>Beranda</span>
+      <nav className="toolbar" aria-label="Quick navigation" hidden={toolbarHidden}>
+        <NavLink to="/" end className="tool-link">
+          <Icon><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></Icon>
+          <span>Home</span>
         </NavLink>
-        <NavLink to="/katalog" className="tab-link">
-          <Icon d={<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>} />
-          <span>Katalog</span>
+        <NavLink to="/catalog" className="tool-link">
+          <Icon><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></Icon>
+          <span>Catalog</span>
         </NavLink>
-        <NavLink to="/account" className="tab-link">
-          <Icon d={<><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>} />
+        <NavLink to="/wishlist" className="tool-link">
+          <Icon><path d="M12 20s-7-4.35-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.65 12 20 12 20z" /></Icon>
+          <span>Saved</span>
+        </NavLink>
+        <NavLink to="/account/secoin" className="tool-link">
+          <Icon><circle cx="12" cy="12" r="8" /><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" /></Icon>
+          <span>Top up</span>
+        </NavLink>
+        <NavLink to="/account" className="tool-link">
+          <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></Icon>
           <span>Account</span>
         </NavLink>
       </nav>
