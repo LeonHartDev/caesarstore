@@ -137,7 +137,7 @@ export default function Admin() {
   return (
     <section className="section container" style={{ display: 'grid', gap: 40 }}>
       <div>
-        <p className="meta">Panel admin · <Link to="/admin/akses" className="underline">Kelola admin</Link></p>
+        <p className="meta">Panel admin · <Link to="/admin/akses" className="underline">Kelola admin</Link> · <Link to="/admin/badge" className="underline">Kelola badge</Link></p>
         <h1 className="display" style={{ fontSize: 'clamp(40px, 6vw, 80px)' }}>Produk</h1>
       </div>
 
