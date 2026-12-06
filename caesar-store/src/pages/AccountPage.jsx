@@ -153,7 +153,8 @@ export default function AccountPage() {
   if (!ready) return <section className="section container">Memuat…</section>;
   if (!user) return <Navigate to="/login" state={{ from: "/akun" }} replace />;
   const content = !profile ? <p role="status">{error ? `Profil tidak dapat dimuat: ${error}` : 'Memuat profil…'}</p> : tab === 'profil' ? <ProfileForm profile={profile} setProfile={setProfile} user={user} badges={badges} /> : tab === 'keamanan' ? <SecurityForm user={user} /> : tab === 'pesanan' ? <OrderHistory user={user} /> : tab === 'preferensi' ? <PreferencesForm profile={profile} setProfile={setProfile} user={user} /> : <DangerZone />;
-  const sidebarBanner = profile?.banner_url ? mediaUrl(profile.banner_url, '') : '';
+  // Akun dengan badge identitas memakai banner developer sebagai default.
+  const sidebarBanner = profile?.banner_url ? mediaUrl(profile.banner_url, '') : (badges.length > 0 ? '/developer-banner.jpg' : '');
   return <section className="section container account-layout"><div>
     <div className="profile-banner">{sidebarBanner ? <img src={sidebarBanner} alt="Banner profil kamu" onError={onImageError('')} /> : <div className="profile-banner-empty">Banner profil belum diatur. Unggah di tab Profil.</div>}</div>
     <div className="identity-row"><div className="account-profile-photo">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" onError={onImageError('')} /> : <span aria-hidden="true">{(profile?.display_name || profile?.username || user.email || 'A').slice(0, 1).toUpperCase()}</span>}</div><div className="identity-meta"><strong>{profile?.display_name || profile?.username || 'kamu'}</strong>{badges.length > 0 ? <BadgeList badges={badges} /> : <p className="meta">Akun Caêsâr</p>}</div></div>
